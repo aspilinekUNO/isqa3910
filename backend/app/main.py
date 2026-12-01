@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel
 from search import search_resources, check_query_safety
+from backend.app.admin import router as admin_router
 
 from starlette.middleware.sessions import SessionMiddleware
 from .auth.mock_provider import MockAuthProvider
@@ -26,6 +27,20 @@ app = FastAPI(
 
 class SearchRequest(BaseModel):
     query: str
+    topic: str | None = None
+
+
+@app.middleware("http")
+async def always_revalidate_frontend(request, call_next):
+    """Make browsers check for updated HTML/JS/CSS on every load so staff and
+    admins never run an old cached copy after a change or redeploy."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path == "/api/admin" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+app.include_router(admin_router)
 
 class MockLoginRequest(BaseModel):
     user_identifier: str
@@ -51,6 +66,10 @@ app.add_middleware(
 def get_schools() -> list[dict[str, str]]:
     schools_csv = PROJECT_ROOT / "data" / "schools.csv"
     schools: list[dict[str, str]] = []
+
+    if not schools_csv.is_file():
+        # The frontend falls back to a default school when this list is empty.
+        return schools
 
     with schools_csv.open("r", encoding="utf-8", newline="") as csv_file:
         reader = csv.reader(csv_file)
@@ -102,7 +121,8 @@ def search_mps(
     # Search for relevant MPS resources
     results = search_resources(
         search_request.query,
-        number_of_results=3
+        number_of_results=3,
+        topic=search_request.topic,
     )
 
     return {

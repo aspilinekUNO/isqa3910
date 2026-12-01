@@ -13,6 +13,7 @@ __pycache__/
 # Environment variables / API keys
 .env
 .env.*
+!.env.example
 
 # OS-generated files
 .DS_Store
@@ -21,5 +22,10 @@ Thumbs.db
 # Temporary/log files
 *.log
 
-# MPS data
-data/
+# MPS data (large crawled content stays local; the school list is needed by the app)
+data/*
+!data/schools.csv
+# Feedback records (never commit staff comments)
+runtime/
+*.sqlite3
+*.db

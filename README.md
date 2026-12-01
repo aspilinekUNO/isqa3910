@@ -171,3 +171,7 @@ Semantic:
 Overall:    12/13 passed
 Supported:  5/6 passed
 Irrelevant: 7/7 passed
+
+## Administrator feedback prototype
+
+See [docs/MPS_ADMIN_HANDOFF.md](docs/MPS_ADMIN_HANDOFF.md) for setup, dashboard access, data handling, limitations, and handoff checklist. Staff search results now include an optional feedback form. The administrator page is at `/api/admin` and requires server-configured credentials.
