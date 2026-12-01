@@ -1,0 +1,113 @@
+"""Tests for the rating system and admin dashboard.
+
+Run from the project root:  python -m pytest test_feedback.py -q
+Uses a temporary database and test credentials; does not load the search model.
+"""
+import os
+import re
+import tempfile
+from pathlib import Path
+
+os.environ['MPS_FEEDBACK_DB'] = str(Path(tempfile.mkdtemp()) / 'feedback_test.sqlite3')
+os.environ['MPS_ADMIN_USERNAME'] = 'testadmin'
+os.environ['MPS_ADMIN_PASSWORD'] = 'test-password-123'
+
+from fastapi import FastAPI  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from backend.app import admin  # noqa: E402
+
+app = FastAPI()
+app.include_router(admin.router)
+client = TestClient(app)
+AUTH = ('testadmin', 'test-password-123')
+ROOT = Path(__file__).resolve().parent
+
+
+def post(**body):
+    return client.post('/api/feedback', json={'rating': 4, 'comment': '', **body})
+
+
+def test_every_information_tree_link_can_be_rated():
+    html = (ROOT / 'frontend' / 'index.html').read_text(encoding='utf-8')
+    links = re.findall(r'<a href="[^"]+"[^>]*>', html)
+    ids = re.findall(r'data-resource-id="([^"]+)"', html)
+    assert links and len(ids) == len(links), 'every sidebar link needs a data-resource-id'
+    for resource_id in ids:
+        response = post(resource_id=resource_id, access_method='tree')
+        assert response.status_code == 201, (resource_id, response.text)
+
+
+def test_every_search_resource_can_be_rated():
+    import json
+    for resource in json.loads((ROOT / 'mps_resources.json').read_text(encoding='utf-8')):
+        response = post(resource_id=resource['resource_id'], access_method='search', query='test question')
+        assert response.status_code == 201, (resource['resource_id'], response.text)
+
+
+def test_search_with_no_match_can_be_rated():
+    assert post(resource_id='SEARCH-NO-MATCH', access_method='search', query='where is the parking map').status_code == 201
+    assert post(resource_id='SEARCH-NO-MATCH', access_method='search', query='').status_code == 400
+
+
+def test_invalid_input_is_rejected():
+    assert post(resource_id='NOT-A-REAL-ID').status_code == 400
+    assert client.post('/api/feedback', json={'resource_id': 'TECH-001', 'rating': 6}).status_code == 422
+    assert client.post('/api/feedback', json={'resource_id': 'TECH-001', 'rating': 0}).status_code == 422
+    assert client.post('/api/feedback', json={'resource_id': 'TECH-001'}).status_code == 422
+    assert post(resource_id='TECH-001', access_method='email').status_code == 422
+    assert post(resource_id='TECH-001', comment='x' * 1501).status_code == 422
+
+
+def test_admin_requires_credentials():
+    for path in ('/api/admin', '/api/admin/feedback', '/api/admin/resources', '/api/admin/health'):
+        assert client.get(path).status_code == 401
+        assert client.get(path, auth=('testadmin', 'wrong')).status_code == 401
+        assert client.get(path, auth=AUTH).status_code == 200
+
+
+def test_admin_dashboard_shows_all_feedback_types():
+    post(resource_id='HR-001', access_method='tree', rating=2, comment='hard to find')
+    data = client.get('/api/admin/feedback', auth=AUTH).json()
+    assert data['by_access']['tree'] > 0 and data['by_access']['search'] > 0
+    assert any(r['query'] == 'where is the parking map' for r in data['unanswered'])
+    assert any(r['comment'] == 'hard to find' for r in data['feedback'])
+    hr = next(r for r in data['summary'] if r['resource_id'] == 'HR-001')
+    assert hr['tree_count'] >= 1
+
+
+def test_health_reports_ok():
+    data = client.get('/api/admin/health', auth=AUTH).json()
+    assert data['status'] == 'ok', data
+
+
+def test_unconfigured_admin_fails_closed_with_clear_message(monkeypatch):
+    monkeypatch.delenv('MPS_ADMIN_PASSWORD')
+    response = client.get('/api/admin/feedback', auth=AUTH)
+    assert response.status_code == 503
+    assert 'MPS_ADMIN_PASSWORD' in response.json()['detail']
+
+
+def test_topic_is_saved_and_reported():
+    assert post(resource_id='HR-002', access_method='search', query='benefits', topic='Staff').status_code == 201
+    assert post(resource_id='SEARCH-NO-MATCH', access_method='search', query='bus pass', topic='Families', rating=1).status_code == 201
+    assert post(resource_id='HR-002', topic='Not a topic').status_code == 400
+    data = client.get('/api/admin/feedback', auth=AUTH).json()
+    staff = next(r for r in data['by_topic'] if r['topic'] == 'Staff')
+    families = next(r for r in data['by_topic'] if r['topic'] == 'Families')
+    assert staff['count'] >= 1 and families['no_match_count'] >= 1
+    assert any(r['query'] == 'bus pass' and r['topic'] == 'Families' for r in data['unanswered'])
+
+
+def test_every_topic_in_the_page_is_known():
+    from topics import TOPICS
+    html = (ROOT / 'frontend' / 'index.html').read_text(encoding='utf-8')
+    page_topics = [t.replace('&amp;', '&') for t in re.findall(r'data-topic="([^"]+)"', html)]
+    assert sorted(page_topics) == sorted(TOPICS)
+
+
+def test_private_questions_are_never_stored():
+    assert post(resource_id='SEARCH-NO-MATCH', access_method='search', query='cheerleading team pictures').status_code == 201
+    data = client.get('/api/admin/feedback', auth=AUTH).json()
+    assert not any('cheerleading' in r['query'] for r in data['feedback'])
+    assert any(r['query'] == '[withheld for privacy]' for r in data['feedback'])

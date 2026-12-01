@@ -7,6 +7,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from sentence_transformers import SentenceTransformer
 
 from mps_data import load_resources
+from topics import TOPIC_BOOST, topic_matches
 
 
 # ---------------------------------------------------------
@@ -405,11 +406,13 @@ def display_results(query, results):
                 f"{document['source_url']}"
             )
 
-def search_resources(query, number_of_results=3):
+def search_resources(query, number_of_results=3, topic=None):
     """
     Search the curated MPS information tree.
 
     Returns the resources that best match the user's question.
+    If a topic is selected, resources in that topic's categories are ranked
+    higher (see topics.py). Topics never let an irrelevant resource through.
     """
 
     resources = load_resources()
@@ -490,26 +493,24 @@ def search_resources(query, number_of_results=3):
     '''
     ranked_indexes = scores.argsort()[::-1]
 
-    results = []
+    candidates = []
 
     for index in ranked_indexes:
 
         score = float(scores[index])
-        #intent_score = float(intent_scores[index])
         semantic_score = float(semantic_scores[index])
 
         # Do not return resources that are not relevant enough.
+        # The topic boost is applied only after this check.
         if score < MIN_RESOURCE_SCORE:
             continue
-        # Do not return resources when query intent is not strong enough.
-        #if intent_score < MIN_INTENT_SCORE:
-        #    continue
         if semantic_score < MIN_SEMANTIC_SCORE:
             continue
 
         resource = resources[index]
+        matches_topic = topic_matches(topic, resource["category"])
 
-        results.append({
+        candidates.append({
             "resource_id": resource["resource_id"],
             "resource_name": resource["resource_name"],
             "category": resource["category"],
@@ -519,13 +520,16 @@ def search_resources(query, number_of_results=3):
             "staff_intent": resource["staff_intent"],
             "source_url": resource["source_url"],
             "score": score,
-            #"intent_score": intent_score,
-            "semantic_score": semantic_score
+            "semantic_score": semantic_score,
+            "topic_match": matches_topic,
+            "ranking_score": score + (TOPIC_BOOST if matches_topic else 0.0),
         })
 
-        # Return at most the requested number of relevant resources.
-        if len(results) >= number_of_results:
-            break
+    # Re-rank so resources in the selected topic move up; ties keep keyword order.
+    candidates.sort(key=lambda result: result["ranking_score"], reverse=True)
+
+    # Return at most the requested number of relevant resources.
+    results = candidates[:number_of_results]
 
     return results
 

@@ -233,7 +233,94 @@ document.addEventListener('DOMContentLoaded', async () => {
     chatWindow.scrollTop = chatWindow.scrollHeight;
   };
 
-  const renderResourceResults = (results) => {
+  // One rating form for every way staff use the tool: search results, searches with no
+  // match, and Information Tree links. Feedback is tied to a stable resource ID.
+  const createFeedbackForm = ({ resourceId, accessMethod, query = '', topic = topicValue(), labelText }) => {
+    const form = document.createElement('form');
+    form.className = 'feedback-form';
+
+    const label = document.createElement('label');
+    label.textContent = labelText;
+
+    const rating = document.createElement('select');
+    rating.required = true;
+    rating.setAttribute('aria-label', 'Star rating');
+    [['', 'Select stars'], ['1', '★ 1'], ['2', '★★ 2'], ['3', '★★★ 3'],
+      ['4', '★★★★ 4'], ['5', '★★★★★ 5']].forEach(([value, text]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      rating.appendChild(option);
+    });
+
+    const comment = document.createElement('textarea');
+    comment.maxLength = 1500;
+    comment.rows = 2;
+    comment.placeholder = 'Optional comment (please do not include personal information)';
+    comment.setAttribute('aria-label', 'Optional feedback comment');
+
+    const submit = document.createElement('button');
+    submit.type = 'submit';
+    submit.textContent = 'Submit feedback';
+
+    const status = document.createElement('span');
+    status.setAttribute('role', 'status');
+
+    form.append(label, rating, comment, submit, status);
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!rating.value) {
+        status.textContent = 'Please choose a star rating.';
+        rating.focus();
+        return;
+      }
+      submit.disabled = true;
+      status.textContent = 'Submitting…';
+      try {
+        const response = await fetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            resource_id: resourceId,
+            rating: Number(rating.value),
+            comment: comment.value,
+            access_method: accessMethod,
+            query,
+            topic,
+          }),
+        });
+        if (!response.ok) {
+          const detail = await response.json().catch(() => ({}));
+          throw new Error(typeof detail.detail === 'string' ? detail.detail : `HTTP ${response.status}`);
+        }
+        form.replaceChildren(document.createTextNode('Thank you for your feedback.'));
+      } catch (error) {
+        console.error('Feedback submission failed:', error);
+        status.textContent = 'Unable to save feedback. Please try again.';
+        submit.disabled = false;
+      }
+    });
+
+    return form;
+  };
+
+  const renderNoMatch = (question, topic) => {
+    renderMessage('assistant', 'I could not find a matching MPS resource.', null);
+    const lastBubble = chatWindow?.lastElementChild?.querySelector('.assistant-card');
+    if (lastBubble) {
+      lastBubble.appendChild(createFeedbackForm({
+        resourceId: 'SEARCH-NO-MATCH',
+        accessMethod: 'search',
+        query: question,
+        topic,
+        labelText: 'How helpful was this answer? Your rating tells administrators what is missing.',
+      }));
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+    }
+  };
+
+  const renderResourceResults = (results, query = '', topic = topicValue()) => {
     if (!chatWindow) {
       return;
     }
@@ -282,6 +369,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       category.className = 'resource-category';
       category.textContent =
         `${result.category} › ${result.subcategory}`;
+      if (result.topic_match) {
+        const badge = document.createElement('span');
+        badge.className = 'topic-badge';
+        badge.textContent = `Matches topic: ${topic}`;
+        category.append(' ', badge);
+      }
 
       const description = document.createElement('p');
       description.className = 'resource-description';
@@ -298,6 +391,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       card.appendChild(category);
       card.appendChild(description);
       card.appendChild(link);
+
+      // Feedback is associated with a stable catalog ID, never with a display title.
+      if (result.resource_id) {
+        card.appendChild(createFeedbackForm({
+          resourceId: result.resource_id,
+          accessMethod: 'search',
+          query,
+          topic,
+          labelText: 'How helpful was finding this resource?',
+        }));
+      }
 
       resultsContainer.appendChild(card);
     });
@@ -317,6 +421,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   const addAssistantReply = async (question) => {
+    // Remember the topic at the moment of the search, even if it is changed later.
+    const searchTopic = topicValue();
     try {
       const response = await fetch('/api/search', {
         method: 'POST',
@@ -324,7 +430,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          query: question
+          query: question,
+          topic: searchTopic,
         })
       });
 
@@ -344,15 +451,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       if (!data.results || data.results.length === 0) {
-        renderMessage(
-          'assistant',
-          'I could not find a matching MPS resource.',
-          null
-        );
+        renderNoMatch(question, searchTopic);
         return;
       }
 
-      renderResourceResults(data.results);
+      renderResourceResults(data.results, question, searchTopic);
 
     } catch (error) {
       console.error(error);
@@ -523,6 +626,42 @@ logoutButton.addEventListener('click', logout);
       addAssistantReply(value);
     });
   }
+
+  
+  // Collect feedback for resources opened through the Information Tree.
+  const showTreeFeedback = (link) => {
+    const resourceId = link.dataset.resourceId;
+    const resourceName = link.textContent.trim();
+
+    // Keep only one Information Tree feedback panel at a time.
+    document.querySelector('#tree-feedback-panel')?.remove();
+
+    const panel = document.createElement('div');
+    panel.id = 'tree-feedback-panel';
+    panel.className = 'resource-card';
+
+    const heading = document.createElement('h3');
+    heading.textContent = `How helpful was ${resourceName}?`;
+
+    panel.append(heading, createFeedbackForm({
+      resourceId,
+      accessMethod: 'tree',
+      labelText: 'Rate how easy it was to find this resource:',
+    }));
+
+    chatWindow?.appendChild(panel);
+    if (chatWindow) {
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+    }
+  };
+
+  document.querySelectorAll('.info-tree a[data-resource-id]').forEach((link) => {
+    link.addEventListener('click', () => showTreeFeedback(link));
+    // Middle-click / open-in-new-tab does not fire "click".
+    link.addEventListener('auxclick', (event) => {
+      if (event.button === 1) showTreeFeedback(link);
+    });
+  });
 
   seedWelcomeMessage();
 });
