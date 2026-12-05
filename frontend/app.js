@@ -2,7 +2,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const topicDropdown = document.querySelector('.topic-dropdown');
   const topicSummary = document.getElementById('topic-selected');
   const topicItems = document.querySelectorAll('.topic-dropdown .menu-item');
-  const topicValue = () => document.querySelector('.topic-dropdown .menu-item.active')?.dataset.topic || 'Students';
+  const topicValue = () => document.querySelector('.topic-dropdown .menu-item.active')?.dataset.topic || 'General';
   const schoolDropdown = document.querySelector('.school-dropdown');
   const schoolSummary = document.getElementById('school-selected');
   const schoolMenu = document.getElementById('school-menu');
@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const resetFiltersButton = document.getElementById('reset-filters');
   const visitSchoolButton = document.getElementById('visit-school-site');
   const chatWindow = document.getElementById('chat-window');
-  const defaultSchoolName = 'Andersen Middle School';
+  const defaultSchoolName = 'District';
   let schoolOptions = [];
   const loginScreen = document.getElementById('login-screen');
   const application = document.getElementById('application');
@@ -590,7 +590,7 @@ logoutButton.addEventListener('click', logout);
 
   if (resetFiltersButton) {
     resetFiltersButton.addEventListener('click', () => {
-      const defaultTopic = 'Students';
+      const defaultTopic = 'General';
 
       topicItems.forEach((item) => item.classList.toggle('active', item.dataset.topic === defaultTopic));
       getSchoolItems().forEach((item) => item.classList.toggle('active', item.dataset.school === defaultSchoolName));

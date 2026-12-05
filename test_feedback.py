@@ -117,12 +117,14 @@ def test_unconfigured_admin_fails_closed_with_clear_message(monkeypatch):
 
 def test_topic_is_saved_and_reported():
     assert post(resource_id='HR-002', access_method='search', query='benefits', topic='Staff').status_code == 201
+    assert post(resource_id='HR-002', access_method='search', query='benefits', topic='General').status_code == 201
     assert post(resource_id='SEARCH-NO-MATCH', access_method='search', query='bus pass', topic='Families', rating=1).status_code == 201
     assert post(resource_id='HR-002', topic='Not a topic').status_code == 400
     data = client.get('/api/admin/feedback', auth=AUTH).json()
     staff = next(r for r in data['by_topic'] if r['topic'] == 'Staff')
+    general = next(r for r in data['by_topic'] if r['topic'] == 'General')
     families = next(r for r in data['by_topic'] if r['topic'] == 'Families')
-    assert staff['count'] >= 1 and families['no_match_count'] >= 1
+    assert staff['count'] >= 1 and general['count'] >= 1 and families['no_match_count'] >= 1
     assert any(r['query'] == 'bus pass' and r['topic'] == 'Families' for r in data['unanswered'])
 
 

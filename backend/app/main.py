@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from topics import TOPICS
 
 from pydantic import BaseModel
 from search import search_resources, check_query_safety
@@ -117,6 +118,12 @@ def search_mps(
             "reason": reason,
             "results": []
         }
+
+    if search_request.topic is not None and search_request.topic not in TOPICS:
+        raise HTTPException(
+            status_code=422,
+            detail="Unknown topic."
+        )
 
     # Search for relevant MPS resources
     results = search_resources(
