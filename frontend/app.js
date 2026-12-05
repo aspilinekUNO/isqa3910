@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const application = document.getElementById('application');
   const loginButton = document.getElementById('login-button');
   const demoUserSelect = document.getElementById('demo-user');
+  const adminDashboardButton = document.getElementById('admin-dashboard-button');
 
   const getSchoolItems = () => document.querySelectorAll('.school-dropdown .menu-item');
 
@@ -494,6 +495,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const showApplication = (user) => {
     loginScreen.hidden = true;
     application.hidden = false;
+    adminDashboardButton.hidden = user?.role !== 'administrator';
 
     console.log('Authenticated user:', user);
   };
@@ -502,6 +504,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const showLogin = () => {
     application.hidden = true;
     loginScreen.hidden = false;
+    adminDashboardButton.hidden = true;
   };
 
   const checkAuthentication = async () => {
@@ -553,6 +556,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   loginButton.addEventListener('click', login);
 
   checkAuthentication();
+
+  adminDashboardButton.addEventListener('click', () => {
+    window.location.href = '/api/admin';
+  });
 
   const logoutButton = document.getElementById('logout-button');
 

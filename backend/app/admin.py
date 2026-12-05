@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
@@ -88,7 +88,7 @@ def db_connection():
     return conn
 
 
-def require_admin(credentials: HTTPBasicCredentials = Depends(security)):
+def require_admin(request: Request, credentials: HTTPBasicCredentials = Depends(security)):
     username = os.getenv('MPS_ADMIN_USERNAME', '')
     password = os.getenv('MPS_ADMIN_PASSWORD', '')
     if not (username and password):
@@ -103,6 +103,13 @@ def require_admin(credentials: HTTPBasicCredentials = Depends(security)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
                             detail='Administrator credentials required',
                             headers={'WWW-Authenticate': 'Basic realm="MPS Administration"'})
+    try:
+        session_user = request.session.get('user')
+    except AssertionError:
+        session_user = None
+    if not session_user or session_user.get('role') != 'administrator':
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail='Administrator role required')
     return True
 
 

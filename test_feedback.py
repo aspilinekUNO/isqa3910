@@ -12,14 +12,31 @@ os.environ['MPS_FEEDBACK_DB'] = str(Path(tempfile.mkdtemp()) / 'feedback_test.sq
 os.environ['MPS_ADMIN_USERNAME'] = 'testadmin'
 os.environ['MPS_ADMIN_PASSWORD'] = 'test-password-123'
 
-from fastapi import FastAPI  # noqa: E402
+from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from starlette.middleware.sessions import SessionMiddleware  # noqa: E402
 
 from backend.app import admin  # noqa: E402
 
 app = FastAPI()
+app.add_middleware(SessionMiddleware, secret_key='test-admin-session-secret')
 app.include_router(admin.router)
+
+
+@app.get('/test-login-administrator')
+def login_administrator(request: Request):
+    request.session['user'] = {'role': 'administrator'}
+    return {'authenticated': True}
+
+
+@app.get('/test-login-teacher')
+def login_teacher(request: Request):
+    request.session['user'] = {'role': 'teacher'}
+    return {'authenticated': True}
+
+
 client = TestClient(app)
+assert client.get('/test-login-administrator').status_code == 200
 AUTH = ('testadmin', 'test-password-123')
 ROOT = Path(__file__).resolve().parent
 
@@ -64,6 +81,16 @@ def test_admin_requires_credentials():
         assert client.get(path).status_code == 401
         assert client.get(path, auth=('testadmin', 'wrong')).status_code == 401
         assert client.get(path, auth=AUTH).status_code == 200
+
+
+def test_admin_requires_administrator_role():
+    anonymous_client = TestClient(app)
+    for path in ('/api/admin', '/api/admin/feedback', '/api/admin/resources', '/api/admin/health'):
+        assert anonymous_client.get(path, auth=AUTH).status_code == 403
+
+    anonymous_client.get('/test-login-teacher')
+    for path in ('/api/admin', '/api/admin/feedback', '/api/admin/resources', '/api/admin/health'):
+        assert anonymous_client.get(path, auth=AUTH).status_code == 403
 
 
 def test_admin_dashboard_shows_all_feedback_types():

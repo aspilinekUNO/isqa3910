@@ -93,6 +93,12 @@ button {
   letter-spacing: -0.04em;
 }
 
+.user-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .topbar-action,
 .secondary-action,
 .new-chat {

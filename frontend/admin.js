@@ -44,6 +44,7 @@ document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener(
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b===button)));
   document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!==button.dataset.tab);
 }));
+$('back-to-search').addEventListener('click',()=>{window.location.href='/';});
 $('filter').addEventListener('input',renderDirectory);
 $('refresh-health').addEventListener('click',renderHealth);
 (async()=>{try{const [feedback,directory]=await Promise.all([api('/api/admin/feedback'),api('/api/admin/resources')]);resources=directory.resources;renderFeedback(feedback);renderDirectory();await renderHealth();$('status').textContent='Dashboard loaded.';}catch(e){$('status').className='error';$('status').textContent=`Unable to load administrator data: ${e.message}. Check server credentials and configuration.`;}})();
