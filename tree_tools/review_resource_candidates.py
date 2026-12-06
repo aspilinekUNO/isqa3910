@@ -1,13 +1,18 @@
 """Terminal review workflow for generated MPS resource candidates."""
 
 import argparse
+import difflib
+import hashlib
 import json
 import re
+import shutil
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+
+from .build_resource_candidates import normalize_title, privacy_flags
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +24,130 @@ DEFAULT_DECISIONS = ROOT / "resource_candidate_discovery_output" / "review_decis
 DEFAULT_PRIORITY_REPORT = ROOT / "resource_candidate_discovery_output" / "review_priority_report.md"
 DEFAULT_QUESTIONABLE_REPORT = (
     ROOT / "resource_candidate_discovery_output" / "review_questionable_candidates.md"
+)
+DEFAULT_REVIEW_BATCH = (
+    ROOT / "resource_candidate_discovery_output" / "review_batch_proposals.json"
+)
+DEFAULT_REVIEW_BATCH_REPORT = (
+    ROOT / "resource_candidate_discovery_output" / "review_batch_report.md"
+)
+DEFAULT_SNAPSHOT_ROOT = ROOT / "data" / "MPS_Parsed_Content_2026-10-01"
+DEFAULT_VERIFICATION = (
+    ROOT / "resource_candidate_discovery_output" / "resource_link_verification.json"
+)
+REVIEW_BATCH_TYPES = (
+    "forms",
+    "handbooks",
+    "staff_tools",
+    "calendars",
+    "department_resources",
+    "staff_directories",
+    "procedures",
+    "guides",
+    "policies",
+)
+TOPIC_EVIDENCE = {
+    "Students": re.compile(r"\b(students?|pupils?|learners?)\b", re.I),
+    "Academics": re.compile(
+        r"\b(curriculum|academic|assessment|course|learning|instruction|"
+        r"teaching|classroom)\b",
+        re.I,
+    ),
+    "Activities & Athletics": re.compile(
+        r"\b(athletic|fine arts|performing arts|sports physical|"
+        r"sports participation|student activities|school activities|"
+        r"activity forms?|club activities)\b",
+        re.I,
+    ),
+    "Attendance": re.compile(r"\b(attendance|absences?|tard(y|ies))\b", re.I),
+    "Enrollment": re.compile(
+        r"\b(enroll(?:ment)?|registration|register|transfer student)\b",
+        re.I,
+    ),
+    "Health & Wellness": re.compile(
+        r"\b(health|wellness|medical|nursing|mental health)\b",
+        re.I,
+    ),
+    "Families": re.compile(r"\b(families|parents?|guardians?)\b", re.I),
+    "Staff": re.compile(
+        r"\b(staff|employees?|teachers?|administrators?|payroll|"
+        r"human resources)\b",
+        re.I,
+    ),
+    "Departments": re.compile(
+        r"\b(department resources?|department services?|department of)\b",
+        re.I,
+    ),
+    "Policies & Forms": re.compile(
+        r"\b(forms?|applications?|handbooks?|polic(?:y|ies)|"
+        r"procedures?|guidelines?)\b",
+        re.I,
+    ),
+    "District Information": re.compile(
+        r"\b(board of education|district[- ]wide|school district)\b",
+        re.I,
+    ),
+}
+INSTRUCTIONAL_MATERIAL_TITLE = re.compile(
+    r"\b(worksheet|homework|quiz|practice problems?|filled[- ]in notes|"
+    r"day\s+\d+\s+ws|lesson plan)\b",
+    re.I,
+)
+PARTNER_APPLICATION_TITLE = re.compile(
+    r"\bpartners? for education\b.*\bapplication\b",
+    re.I,
+)
+BATCH_TYPE_BONUS = {
+    "handbooks": 40,
+    "staff_tools": 38,
+    "calendars": 32,
+    "department_resources": 30,
+    "staff_directories": 25,
+    "procedures": 22,
+    "forms": 20,
+    "guides": 16,
+    "policies": 10,
+}
+HIGH_VALUE_BATCH_SIGNAL = re.compile(
+    r"\b(attendance|enrollment|registration|payroll|benefits|handbook|"
+    r"calendar|transportation|staff portal|employee access|department services)\b",
+    re.I,
+)
+FORM_ACTION_SIGNAL = re.compile(
+    r"\b(submit|complete|return|register|enroll|request|apply)\b",
+    re.I,
+)
+BATCH_KEYWORD_STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "been", "by", "can", "for",
+    "from", "has", "have", "in", "into", "is", "it", "its", "may", "of",
+    "on", "or", "that", "the", "their", "this", "to", "was", "were", "will",
+    "with", "you", "your",
+}
+TREE_PATH_STOP_WORDS = {
+    "a", "an", "and", "for", "in", "of", "on", "the", "to", "with",
+    "activities", "athletics", "district", "general", "information",
+    "links", "link", "page", "policy", "policies", "program", "programs",
+    "resource", "resources", "school", "schools", "service", "services",
+    "staff", "student", "students", "support", "tool", "tools",
+}
+TREE_PATH_EVIDENCE = {
+    "attendance reporting": re.compile(
+        r"\b(attendance\s+(?:reports?|reporting)|report(?:ing)?\s+attendance)\b",
+        re.I,
+    ),
+    "student conduct": re.compile(
+        r"\b(student conduct|student discipline|discipline of students|"
+        r"standards for student conduct|student disciplinary rules)\b",
+        re.I,
+    ),
+    "fine arts activities": re.compile(
+        r"\bfine arts\s+(?:events?|performances?|activities)\b",
+        re.I,
+    ),
+}
+GRADE_SCOPE = re.compile(
+    r"\b(?:(?P<ordinal>[1-9])(?:st|nd|rd|th)\s+grade|grade\s+(?P<plain>[1-9]))\b",
+    re.I,
 )
 
 ALLOWED_TOPICS = (
@@ -112,6 +241,22 @@ def parse_args(argv=None):
     )
     parser.add_argument("--report-limit", type=int, default=40)
     parser.add_argument(
+        "--generate-batch",
+        action="store_true",
+        help="Create a source-backed, human-review-only proposal batch without changing decisions.",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=75,
+        help="Maximum number of safe proposals to include (1-100; default: 75).",
+    )
+    parser.add_argument(
+        "--batch-file",
+        type=Path,
+        help="Review only candidate IDs from a previously generated proposal batch.",
+    )
+    parser.add_argument(
         "--sort",
         choices=("priority", "candidate-id"),
         default="priority",
@@ -133,6 +278,33 @@ def parse_args(argv=None):
         "--edited-pending",
         action="store_true",
         help="Review only candidates with saved assignment edits that remain pending.",
+    )
+    parser.add_argument(
+        "--edit-approval",
+        metavar="CANDIDATE_ID",
+        help="Correct metadata or mappings for one already-approved candidate without re-approving it.",
+    )
+    parser.add_argument(
+        "--edit-approvals",
+        action="store_true",
+        help="Review approved candidates currently held by preparation; approval status is preserved.",
+    )
+    parser.add_argument(
+        "--edit-metadata",
+        action="store_true",
+        help="Also prompt for optional descriptions and keywords in approved-resource correction mode.",
+    )
+    parser.add_argument(
+        "--snapshot-root",
+        type=Path,
+        default=DEFAULT_SNAPSHOT_ROOT,
+        help="Parsed source snapshot used when regenerating approved-resource preparation.",
+    )
+    parser.add_argument(
+        "--verification",
+        type=Path,
+        default=DEFAULT_VERIFICATION,
+        help="Automated link-verification results, kept separate from manual verification.",
     )
     parser.add_argument(
         "--revisit-skipped",
@@ -944,6 +1116,766 @@ def write_review_reports(
     return priority_path, questionable_path
 
 
+def _candidate_types(candidate):
+    values = candidate.get("candidate_types", [])
+    if isinstance(values, str):
+        return [values]
+    return [value for value in values if isinstance(value, str)] if isinstance(values, list) else []
+
+
+def _tree_leaf_terms(path):
+    label = path.rsplit(" > ", 1)[-1]
+    return {
+        word
+        for word in _normalized_words(label)
+        if len(word) > 2 and word not in TREE_PATH_STOP_WORDS
+    }
+
+
+def _source_supported_tree_paths(source_text, tree_topics, unmapped_only=False):
+    normalized_text = normalize_title(source_text)
+    matches = []
+    for path, topic in tree_topics.items():
+        if unmapped_only and topic.get("resource_ids") and topic.get(
+            "coverage"
+        ) != "needs_source_mapping":
+            continue
+        terms = _tree_leaf_terms(path)
+        phrase = " ".join(
+            word
+            for word in _normalized_words(path.rsplit(" > ", 1)[-1])
+            if len(word) > 2 and word not in TREE_PATH_STOP_WORDS
+        )
+        evidence = TREE_PATH_EVIDENCE.get(
+            normalize_title(path.rsplit(" > ", 1)[-1])
+        )
+        if terms and (
+            evidence.search(source_text)
+            if evidence
+            else phrase
+            and re.search(r"\b{}\b".format(re.escape(phrase)), normalized_text)
+        ):
+            matches.append(path)
+    return sorted(matches)
+
+
+def _strip_related_policy_index(text):
+    lines = str(text or "").splitlines()
+    result = []
+    index = 0
+    while index < len(lines):
+        if re.match(r"^\s*[-*]\s*\d{3,4}(?:\.\d+)?\s*:", lines[index]):
+            index += 1
+            continue
+        related_marker = re.search(
+            r"\bRelated Policies and Rules\b",
+            lines[index],
+            re.I,
+        )
+        if not related_marker:
+            result.append(lines[index])
+            index += 1
+            continue
+        prefix = lines[index][: related_marker.start()].strip()
+        if prefix:
+            result.append(prefix)
+        index += 1
+        while index < len(lines):
+            value = lines[index].strip()
+            if (
+                not value
+                or value.casefold() == "download pdf"
+                or re.match(r"^[-*]?\s*\d{3,4}(?:\.\d+)?\s*:", value)
+            ):
+                index += 1
+                continue
+            break
+    return "\n".join(result)
+
+
+def _catalog_duplicate_reasons(candidate, catalog_resources):
+    candidate_url = normalize_url(candidate.get("source_url", ""))
+    title = normalize_title(candidate.get("title", ""))
+    matches = []
+    for resource in catalog_resources:
+        resource_url = normalize_url(resource.get("url", ""))
+        resource_title = normalize_title(resource.get("title", ""))
+        same_url = bool(candidate_url and candidate_url == resource_url)
+        same_title = bool(title and resource_title and title == resource_title)
+        similarity = (
+            difflib.SequenceMatcher(None, title, resource_title).ratio()
+            if title and resource_title
+            else 0
+        )
+        current_grade = GRADE_SCOPE.search(candidate.get("title", ""))
+        other_grade = GRADE_SCOPE.search(resource.get("title", ""))
+        different_grade = bool(
+            current_grade
+            and other_grade
+            and (current_grade.group(1) or current_grade.group(2))
+            != (other_grade.group(1) or other_grade.group(2))
+        )
+        if same_url:
+            reason = "catalog_url"
+        elif same_title:
+            reason = "catalog_title"
+        elif similarity >= 0.94 and not different_grade:
+            reason = "near_catalog_title"
+        else:
+            continue
+        matches.append(
+            {
+                "reason": reason,
+                "resource_id": resource.get("id", ""),
+                "title": resource.get("title", ""),
+                "similarity": round(similarity, 3),
+            }
+        )
+    return matches
+
+
+def _review_group(candidate):
+    title = str(candidate.get("title", ""))
+    partition = str(candidate.get("source_partition", "")).strip()
+    types = _candidate_types(candidate)
+    if PARTNER_APPLICATION_TITLE.search(title):
+        return "Community partner applications"
+    resource_type = next(
+        (value for value in REVIEW_BATCH_TYPES if value in types),
+        "unclassified",
+    )
+    grade = GRADE_SCOPE.search(title)
+    if resource_type == "handbooks" and grade:
+        return "Grade {} handbooks".format(grade.group("ordinal") or grade.group("plain"))
+    if resource_type == "policies":
+        policy_subjects = (
+            "attendance", "enrollment", "payroll", "benefits", "transportation",
+            "health", "discipline", "safety", "curriculum", "records",
+        )
+        searchable = "{} {}".format(title, candidate.get("evidence_excerpt", "")).casefold()
+        subject = next(
+            (value.title() for value in policy_subjects if value in searchable),
+            "Other district policies",
+        )
+        return "Related policies — {}".format(subject)
+    if resource_type == "forms" and partition and partition not in ("www", "gsites"):
+        return "School-specific forms — {}".format(partition)
+    if partition and partition not in ("www", "gsites"):
+        return "{} — {}".format(resource_type.replace("_", " ").title(), partition)
+    return resource_type.replace("_", " ").title()
+
+
+def _review_batch_sort_key(candidate, priorities):
+    assessment = priorities[candidate["candidate_id"]]
+    return (
+        assessment_sort_key(assessment),
+        _review_group(candidate).casefold(),
+        candidate["candidate_id"],
+    )
+
+
+def _batch_priority_score(candidate, assessment, source_text, unmapped_paths):
+    resource_type = next(
+        (
+            value
+            for value in REVIEW_BATCH_TYPES
+            if value in _candidate_types(candidate)
+        ),
+        "unclassified",
+    )
+    score = (assessment.get("score") or 0) + BATCH_TYPE_BONUS.get(resource_type, 0)
+    host = (urlsplit(candidate.get("source_url", "")).hostname or "").casefold()
+    if host == "mpsomaha.org" or host.endswith(".mpsomaha.org"):
+        score += 12
+    if HIGH_VALUE_BATCH_SIGNAL.search(
+        "{} {}".format(candidate.get("title", ""), source_text)
+    ):
+        score += 8
+    if unmapped_paths:
+        score += 20
+    if resource_type == "forms" and FORM_ACTION_SIGNAL.search(source_text):
+        score += 8
+    if PARTNER_APPLICATION_TITLE.search(candidate.get("title", "")):
+        score -= 25
+    return score
+
+
+def _review_batch_keywords(title, body, extract_keywords):
+    candidates = extract_keywords(title, body, limit=30)
+    return [
+        keyword
+        for keyword in candidates
+        if keyword.casefold() not in BATCH_KEYWORD_STOP_WORDS
+    ][:12]
+
+
+def build_review_batch(
+    candidates,
+    decisions,
+    catalog_resources,
+    priorities,
+    tree_topics,
+    reference_date,
+    snapshot_root=DEFAULT_SNAPSHOT_ROOT,
+    batch_size=75,
+    verification_document=None,
+):
+    """Build source-backed review proposals without changing candidate decisions."""
+    if batch_size < 1 or batch_size > 100:
+        raise ValueError("Review batch size must be between 1 and 100.")
+
+    # Import locally to reuse the preparation pipeline's source and metadata rules.
+    from .prepare_approved_resources import (
+        PreparationError,
+        _source_document,
+        extract_description,
+        extract_keywords,
+        extract_staff_intent,
+        infer_resource_type,
+        infer_source_type,
+    )
+
+    snapshot_root = Path(snapshot_root).resolve()
+    verification_by_id = {}
+    if isinstance(verification_document, dict):
+        results = verification_document.get("results", [])
+        if isinstance(results, list):
+            verification_by_id = {
+                result.get("candidate_id"): result
+                for result in results
+                if isinstance(result, dict) and isinstance(result.get("candidate_id"), str)
+            }
+
+    excluded = Counter()
+    source_data = {}
+    url_groups = defaultdict(list)
+    content_groups = defaultdict(list)
+    saved_decision_urls = {
+        normalize_url(decision.get("source_provenance", {}).get("source_url", ""))
+        for decision in decisions.values()
+        if isinstance(decision, dict)
+        and isinstance(decision.get("source_provenance"), dict)
+        and normalize_url(decision["source_provenance"].get("source_url", ""))
+    }
+
+    for candidate in candidates:
+        candidate_id = candidate["candidate_id"]
+        if is_privacy_flagged(candidate):
+            excluded["privacy_flagged"] += 1
+            continue
+        if candidate_id in decisions:
+            excluded["saved_decision_preserved"] += 1
+            continue
+        if is_potentially_outdated(candidate, reference_date):
+            excluded["potentially_outdated"] += 1
+            continue
+        if priorities[candidate_id]["tier"] == "BLOCKED":
+            excluded["privacy_flagged"] += 1
+            continue
+        if not set(_candidate_types(candidate)).intersection(REVIEW_BATCH_TYPES):
+            excluded["not_in_resource_scope"] += 1
+            continue
+        if INSTRUCTIONAL_MATERIAL_TITLE.search(candidate.get("title", "")):
+            excluded["instructional_material"] += 1
+            continue
+        url_key = normalize_url(candidate.get("source_url", ""))
+        if not url_key:
+            excluded["missing_source_url"] += 1
+            continue
+        if url_key in saved_decision_urls:
+            excluded["saved_decision_url"] += 1
+            continue
+        try:
+            _, raw_text, body, frontmatter, title_mismatch = _source_document(
+                candidate,
+                source_provenance(candidate),
+                snapshot_root,
+            )
+        except (OSError, PreparationError, ValueError):
+            excluded["source_integrity_or_missing_document"] += 1
+            continue
+        source_privacy_flags = privacy_flags(
+            candidate.get("title", ""),
+            candidate.get("source_url", ""),
+            candidate.get("document_type", ""),
+            raw_text,
+        )
+        if source_privacy_flags:
+            excluded["source_privacy_flagged"] += 1
+            continue
+        if title_mismatch:
+            excluded["source_title_mismatch"] += 1
+            continue
+        body_hash = hashlib.sha256(body.encode("utf-8")).hexdigest()
+        url_groups[url_key].append(candidate_id)
+        if body.strip():
+            content_groups[(normalize_title(candidate.get("title", "")), body_hash)].append(
+                candidate_id
+            )
+        source_data[candidate_id] = {
+            "body": body,
+            "frontmatter": frontmatter,
+        }
+
+    duplicate_ids = {
+        candidate_id
+        for group in url_groups.values()
+        if len(group) > 1
+        for candidate_id in group
+    }
+    duplicate_ids.update(
+        candidate_id
+        for (title_key, _body_hash), group in content_groups.items()
+        if title_key and len(group) > 1
+        for candidate_id in group
+    )
+    excluded["duplicate_candidate_source"] = len(duplicate_ids)
+
+    proposals = []
+    by_id = {candidate["candidate_id"]: candidate for candidate in candidates}
+    for candidate in candidates:
+        candidate_id = candidate["candidate_id"]
+        source = source_data.get(candidate_id)
+        if source is None or candidate_id in duplicate_ids:
+            continue
+        catalog_matches = _catalog_duplicate_reasons(candidate, catalog_resources)
+        if catalog_matches:
+            excluded["catalog_overlap"] += 1
+            continue
+        flags = _candidate_flags(candidate)
+        if any(
+            marker in str(flag)
+            for flag in flags
+            for marker in (
+                "identical_content_at_different_url",
+                "shares_catalog_url_but_title_differs",
+            )
+        ):
+            excluded["duplicate_flag"] += 1
+            continue
+
+        body = source["body"]
+        source_text = "{}\n{}".format(
+            _strip_related_policy_index(body),
+            _strip_related_policy_index(candidate.get("evidence_excerpt", "")),
+        )
+        matched_topics = [
+            topic
+            for topic, signal in TOPIC_EVIDENCE.items()
+            if signal.search(source_text)
+        ]
+        suggested_topics = list(candidate.get("suggested_topics", []))
+        for topic in matched_topics:
+            if topic not in suggested_topics:
+                suggested_topics.append(topic)
+        suggested_topics.sort(key=ALLOWED_TOPICS.index)
+        supported_topics = [
+            topic
+            for topic in suggested_topics
+            if TOPIC_EVIDENCE.get(topic) and TOPIC_EVIDENCE[topic].search(source_text)
+        ]
+        unsupported_topics = sorted(set(suggested_topics) - set(supported_topics))
+
+        suggested_paths = list(candidate.get("suggested_tree_paths", []))
+        source_supported_paths = set(
+            _source_supported_tree_paths(source_text, tree_topics)
+        )
+        supported_unmapped_paths = [
+            path
+            for path in suggested_paths
+            if path in tree_topics
+            and path in unmapped_tree_topics(tree_topics)
+            and path in source_supported_paths
+        ]
+        supported_tree_paths = [
+            path
+            for path in suggested_paths
+            if path in source_supported_paths
+        ]
+        unsupported_tree_paths = sorted(set(suggested_paths) - set(supported_tree_paths))
+        unmapped_paths = sorted(
+            path for path in supported_unmapped_paths if path in suggested_paths
+        )
+        confidence = (
+            "high"
+            if supported_topics
+            and supported_tree_paths
+            and not unsupported_topics
+            and not unsupported_tree_paths
+            else "uncertain"
+        )
+
+        title = candidate.get("title", "")
+        description = extract_description(body, title)
+        description_source = "source_document_sentence" if description else "not_available"
+        resource_type, resource_type_basis = infer_resource_type(
+            candidate,
+            body,
+            source["frontmatter"],
+        )
+        source_type, source_type_basis = infer_source_type(
+            candidate,
+            candidate.get("source_url", ""),
+        )
+        staff_intent, staff_intent_basis = extract_staff_intent(
+            candidate,
+            body,
+            suggested_topics,
+        )
+        link_type, link_type_basis = candidate_link_type(candidate, catalog_resources)
+        access_note, access_uncertain = access_status(candidate, catalog_resources)
+        verification = verification_by_id.get(candidate_id)
+        verification_warning = ""
+        if verification:
+            if normalize_url(verification.get("original_url", "")) != normalize_url(
+                candidate.get("source_url", "")
+            ):
+                verification_warning = "Saved verification URL does not match candidate provenance."
+            elif verification.get("verification_state") != "reachable":
+                verification_warning = "URL check state: {}; access and identity remain unverified.".format(
+                    verification.get("verification_state", "inconclusive")
+                )
+        else:
+            verification_warning = "No saved URL verification result; destination identity is unverified."
+
+        assessment = priorities[candidate_id]
+        batch_priority_score = _batch_priority_score(
+            candidate,
+            assessment,
+            source_text,
+            unmapped_paths,
+        )
+        proposal = {
+            "candidate_id": candidate_id,
+            "title": title,
+            "source_provenance": source_provenance(candidate),
+            "source_url": candidate.get("source_url", ""),
+            "source_partition": candidate.get("source_partition", ""),
+            "document_type": candidate.get("document_type", ""),
+            "candidate_types": _candidate_types(candidate),
+            "resource_type": resource_type,
+            "resource_type_basis": resource_type_basis,
+            "source_type": source_type,
+            "source_type_basis": source_type_basis,
+            "description": description,
+            "description_source": description_source,
+            "keywords": _review_batch_keywords(
+                title,
+                _strip_related_policy_index(body),
+                extract_keywords,
+            ),
+            "staff_intent": staff_intent,
+            "staff_intent_source": staff_intent_basis,
+            "suggested_topics": suggested_topics,
+            "supported_topics": supported_topics,
+            "unsupported_topics": unsupported_topics,
+            "suggested_tree_paths": suggested_paths,
+            "supported_tree_paths": supported_tree_paths,
+            "unsupported_tree_paths": unsupported_tree_paths,
+            "suggested_unmapped_tree_paths": unmapped_paths,
+            "classification_confidence": confidence,
+            "source_evidence_excerpt": candidate.get("evidence_excerpt", ""),
+            "priority": {
+                "tier": assessment["tier"],
+                "score": assessment["score"],
+                "reasons": assessment["reasons"],
+            },
+            "batch_priority_score": batch_priority_score,
+            "review_group": _review_group(candidate),
+            "link_type_suggestion": link_type,
+            "link_type_basis": link_type_basis,
+            "access_note": access_note,
+            "access_uncertain": access_uncertain,
+            "verification_warning": verification_warning,
+            "review_flags": flags,
+            "eligibility": "human_review_only",
+        }
+        proposals.append(proposal)
+
+    proposals.sort(
+        key=lambda proposal: (
+            -proposal["batch_priority_score"],
+            _review_batch_sort_key(by_id[proposal["candidate_id"]], priorities),
+            proposal["review_group"].casefold(),
+        )
+    )
+    ranked_proposals = proposals
+    gap_proposals = [
+        proposal
+        for proposal in ranked_proposals
+        if proposal["suggested_unmapped_tree_paths"]
+    ]
+    gap_quota = min(max(5, batch_size // 5), len(gap_proposals))
+    selected_by_id = {
+        proposal["candidate_id"]: proposal
+        for proposal in gap_proposals[:gap_quota]
+    }
+    for proposal in ranked_proposals:
+        if len(selected_by_id) >= batch_size:
+            break
+        selected_by_id.setdefault(proposal["candidate_id"], proposal)
+    selected = sorted(
+        selected_by_id.values(),
+        key=lambda proposal: (
+            proposal["review_group"].casefold(),
+            -proposal["batch_priority_score"],
+            proposal["candidate_id"],
+        ),
+    )
+    catalog_resource_ids = {
+        resource.get("id")
+        for resource in catalog_resources
+        if isinstance(resource, dict)
+    }
+    summary = {
+        "candidate_count": len(candidates),
+        "saved_decisions_preserved": excluded["saved_decision_preserved"],
+        "approved_decisions_not_in_catalog": sum(
+            decision.get("status") == "approved"
+            and candidate_id not in catalog_resource_ids
+            for candidate_id, decision in decisions.items()
+            if isinstance(decision, dict)
+        ),
+        "privacy_excluded": excluded["privacy_flagged"] + excluded["source_privacy_flagged"],
+        "potentially_outdated_excluded": excluded["potentially_outdated"],
+        "duplicate_excluded": (
+            excluded["duplicate_candidate_source"]
+            + excluded["catalog_overlap"]
+            + excluded["duplicate_flag"]
+        ),
+        "source_integrity_excluded": (
+            excluded["source_integrity_or_missing_document"]
+            + excluded["source_title_mismatch"]
+        ),
+        "eligible_before_limit": len(proposals),
+        "proposed": len(selected),
+        "high_confidence": sum(
+            proposal["classification_confidence"] == "high" for proposal in selected
+        ),
+        "uncertain_classification": sum(
+            proposal["classification_confidence"] != "high" for proposal in selected
+        ),
+        "suggested_unmapped_tree_topics": sum(
+            bool(proposal["suggested_unmapped_tree_paths"]) for proposal in selected
+        ),
+        "candidates_by_priority": dict(
+            Counter(proposal["priority"]["tier"] for proposal in selected)
+        ),
+        "candidates_by_group": dict(
+            Counter(proposal["review_group"] for proposal in selected)
+        ),
+        "exclusion_counts": dict(sorted(excluded.items())),
+    }
+    return {
+        "schema_version": "1.0",
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "summary": summary,
+        "candidate_ids": [proposal["candidate_id"] for proposal in selected],
+        "proposals": selected,
+    }
+
+
+def render_review_batch_report(batch):
+    summary = batch["summary"]
+    lines = [
+        "# Prioritized resource review batch",
+        "",
+        "This is a proposal list for individual human review, not an approval or publication file.",
+        "No saved decisions, candidate records, catalog records, or information-tree mappings were changed.",
+        "",
+        "## Batch summary",
+        "",
+        "- Proposed for review: {}".format(summary["proposed"]),
+        "- High-confidence classifications: {}".format(summary["high_confidence"]),
+        "- Uncertain classifications: {}".format(summary["uncertain_classification"]),
+        "- Suggestions for unmapped tree topics: {}".format(
+            summary["suggested_unmapped_tree_topics"]
+        ),
+        "- Potentially outdated excluded: {}".format(
+            summary["potentially_outdated_excluded"]
+        ),
+        "- Duplicate or catalog-overlap excluded: {}".format(summary["duplicate_excluded"]),
+        "- Privacy excluded (details withheld): {}".format(summary["privacy_excluded"]),
+        "- Source-integrity holds: {}".format(summary["source_integrity_excluded"]),
+        "- Safe candidates available before the batch limit: {}".format(
+            summary["eligible_before_limit"]
+        ),
+        "- Previously approved but not in the catalog (not re-proposed): {}".format(
+            summary["approved_decisions_not_in_catalog"]
+        ),
+        "",
+        "Suggested broad topics and tree paths are not authoritative. High confidence requires "
+        "document-text support for every proposed assignment and at least one supported detailed path. "
+        "Uncertain assignments remain explicitly flagged for reviewer editing. Access checks are warnings, "
+        "not proof of public access or correct resource identity.",
+        "",
+        "To review each item through the existing approve/reject/edit workflow:",
+        "",
+        "`python -m tree_tools.review_resource_candidates --batch-file "
+        "resource_candidate_discovery_output/review_batch_proposals.json`",
+        "",
+    ]
+    grouped = defaultdict(list)
+    for proposal in batch["proposals"]:
+        grouped[proposal["review_group"]].append(proposal)
+    for group in sorted(grouped, key=str.casefold):
+        lines.extend(["## {} ({})".format(group, len(grouped[group])), ""])
+        for proposal in grouped[group]:
+            priority = proposal["priority"]
+            lines.extend(
+                [
+                    "### {} — {} — {}".format(
+                        proposal["classification_confidence"].title(),
+                        proposal["candidate_id"],
+                        _markdown_value(proposal["title"]),
+                    ),
+                    "",
+                    "- Priority: {} (score {}) — {}".format(
+                        priority["tier"],
+                        priority["score"],
+                        _markdown_value("; ".join(priority["reasons"])),
+                    ),
+                    "- Batch-priority score: {}".format(
+                        proposal["batch_priority_score"]
+                    ),
+                    "- Source: {} ({}) — {}".format(
+                        _markdown_value(proposal["source_partition"]),
+                        _markdown_value(proposal["document_type"]),
+                        _markdown_value(proposal["source_url"]),
+                    ),
+                    "- Parsed source: {}".format(
+                        _markdown_value(
+                            proposal["source_provenance"].get(
+                                "local_document_path",
+                                "(unknown)",
+                            )
+                        )
+                    ),
+                    "- Type: {} (suggested: {})".format(
+                        _markdown_value(proposal["resource_type"] or "(unclassified)"),
+                        _markdown_value(", ".join(proposal["candidate_types"])),
+                    ),
+                    "- Source-backed description: {}".format(
+                        _markdown_value(proposal["description"] or "(not available)")
+                    ),
+                    "- Description basis: {}".format(
+                        _markdown_value(proposal["description_source"])
+                    ),
+                    "- Search keywords: {}".format(
+                        _markdown_value(", ".join(proposal["keywords"]) or "(none)")
+                    ),
+                    "- Staff intent: {}".format(
+                        _markdown_value(proposal["staff_intent"] or "(not source-supported)")
+                    ),
+                    "- Suggested broad topics: {}".format(
+                        _markdown_value(", ".join(proposal["suggested_topics"]) or "(none)")
+                    ),
+                    "- Topic evidence: {}".format(
+                        _markdown_value(
+                            ", ".join(proposal["supported_topics"])
+                            or "no matching document-text signals"
+                        )
+                    ),
+                    "- Suggested tree paths: {}".format(
+                        _markdown_value("; ".join(proposal["suggested_tree_paths"]) or "(none)")
+                    ),
+                    "- Source-supported tree paths: {}".format(
+                        _markdown_value("; ".join(proposal["supported_tree_paths"]) or "(none)")
+                    ),
+                    "- Unmapped-topic suggestions supported by source: {}".format(
+                        _markdown_value(
+                            "; ".join(proposal["suggested_unmapped_tree_paths"]) or "(none)"
+                        )
+                    ),
+                    "- Evidence excerpt: {}".format(
+                        _markdown_value(proposal["source_evidence_excerpt"] or "(none)")
+                    ),
+                    "- Link/access warning: {} — {}".format(
+                        _markdown_value(proposal["link_type_suggestion"]),
+                        _markdown_value(proposal["access_note"]),
+                    ),
+                    "- Verification warning: {}".format(
+                        _markdown_value(proposal["verification_warning"])
+                    ),
+                    "- Review flags: {}".format(
+                        _markdown_value(", ".join(proposal["review_flags"]) or "(none)")
+                    ),
+                    "- Unsupported broad/tree assignments: {}".format(
+                        _markdown_value(
+                            "; ".join(
+                                proposal["unsupported_topics"]
+                                + proposal["unsupported_tree_paths"]
+                            )
+                            or "(none)"
+                        )
+                    ),
+                    "",
+                ]
+            )
+    return "\n".join(lines)
+
+
+def write_review_batch(batch, output_dir=DEFAULT_REVIEW_BATCH.parent):
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    batch_path = output_dir / DEFAULT_REVIEW_BATCH.name
+    report_path = output_dir / DEFAULT_REVIEW_BATCH_REPORT.name
+    batch_path.write_text(
+        json.dumps(batch, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    report_path.write_text(render_review_batch_report(batch), encoding="utf-8")
+    return batch_path, report_path
+
+
+def load_review_batch_ids(
+    path,
+    candidates,
+    decisions,
+    catalog_resources,
+    priorities,
+    tree_topics,
+    reference_date,
+    snapshot_root=DEFAULT_SNAPSHOT_ROOT,
+):
+    batch = read_json(path)
+    candidate_ids = batch.get("candidate_ids") if isinstance(batch, dict) else None
+    if not isinstance(candidate_ids, list) or not candidate_ids:
+        raise ValueError("Review batch must contain a non-empty candidate_ids array.")
+    if any(not isinstance(candidate_id, str) for candidate_id in candidate_ids):
+        raise ValueError("Review batch candidate IDs must be strings.")
+    if len(candidate_ids) != len(set(candidate_ids)):
+        raise ValueError("Review batch contains duplicate candidate IDs.")
+    candidates_by_id = {candidate["candidate_id"]: candidate for candidate in candidates}
+    unknown = [candidate_id for candidate_id in candidate_ids if candidate_id not in candidates_by_id]
+    if unknown:
+        raise ValueError("Review batch contains unknown candidate IDs.")
+    already_decided = [candidate_id for candidate_id in candidate_ids if candidate_id in decisions]
+    if already_decided:
+        raise ValueError(
+            "Review batch contains candidate IDs with saved decisions; regenerate a fresh batch."
+        )
+
+    safe_batch = build_review_batch(
+        candidates,
+        decisions,
+        catalog_resources,
+        priorities,
+        tree_topics,
+        reference_date,
+        snapshot_root=snapshot_root,
+        batch_size=100,
+    )
+    safe_ids = set(safe_batch["candidate_ids"])
+    unsafe = [candidate_id for candidate_id in candidate_ids if candidate_id not in safe_ids]
+    if unsafe:
+        raise ValueError(
+            "Review batch contains candidates that no longer pass source, privacy, duplicate, "
+            "or currentness checks."
+        )
+    return [candidates_by_id[candidate_id] for candidate_id in candidate_ids]
+
+
 def source_provenance(candidate):
     return {
         key: candidate.get(key, "")
@@ -977,6 +1909,22 @@ def save_review_state(path, state):
         encoding="utf-8",
     )
     temporary_path.replace(path)
+
+
+def backup_review_state(path):
+    path = Path(path)
+    if not path.exists():
+        return None
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    backup_path = path.with_name(
+        "{}.pre-approval-correction-{}{}".format(
+            path.stem,
+            timestamp,
+            path.suffix,
+        )
+    )
+    shutil.copy2(path, backup_path)
+    return backup_path
 
 
 def review_values(candidate, decision):
@@ -1239,6 +2187,408 @@ def decision_record(candidate, status, topics, tree_paths, prior=None, **extra):
 
 def prompt_yes_no(prompt):
     return input("{} [y/N]: ".format(prompt)).strip().casefold() in ("y", "yes")
+
+
+def prompt_optional_yes_no(prompt):
+    value = input("{} [y/N/Enter keeps current]: ".format(prompt)).strip().casefold()
+    if not value:
+        return None
+    if value in ("y", "yes"):
+        return True
+    if value in ("n", "no"):
+        return False
+    raise ValueError("Enter y, n, or leave the response blank.")
+
+
+def _read_candidate_source(candidate, snapshot_root):
+    relative_path = candidate.get("local_document_path")
+    if not isinstance(relative_path, str) or not relative_path.strip():
+        return ""
+    relative = Path(relative_path)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("Candidate source path must stay inside the parsed snapshot.")
+    root = Path(snapshot_root).resolve()
+    source_path = (root / relative).resolve()
+    try:
+        source_path.relative_to(root)
+    except ValueError as error:
+        raise ValueError("Candidate source path escapes the parsed snapshot.") from error
+    try:
+        return source_path.read_text(encoding="utf-8", errors="replace")
+    except OSError as error:
+        raise OSError("Unable to read source document {}: {}".format(source_path, error)) from error
+
+
+def _source_contains_excerpt(source_text, excerpt):
+    normalized_excerpt = re.sub(r"\s+", " ", excerpt or "").strip().casefold()
+    normalized_source = re.sub(r"\s+", " ", source_text or "").strip().casefold()
+    return bool(normalized_excerpt and normalized_excerpt in normalized_source)
+
+
+def _prompt_required_yes_no(prompt):
+    while True:
+        answer = input("{} [y/n]: ".format(prompt)).strip().casefold()
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("n", "no"):
+            return False
+        print("Enter y or n.")
+
+
+def edit_approved_candidate(
+    candidate,
+    prior,
+    available_paths,
+    prepared_record,
+    snapshot_root=DEFAULT_SNAPSHOT_ROOT,
+    edit_metadata=False,
+):
+    if prior.get("status") != "approved":
+        raise ValueError("Targeted correction is limited to already-approved candidates.")
+    if is_privacy_flagged(candidate):
+        print("Correction stopped: this candidate requires a separate privacy review.")
+        return None
+
+    source_text = _read_candidate_source(candidate, snapshot_root)
+    candidate_id = candidate["candidate_id"]
+    title = candidate.get("title", "(untitled)")
+    print("\n" + "=" * 78)
+    print("Approved resource correction: {} — {}".format(candidate_id, title))
+    print("Approval status will remain approved; this is not a new approval.")
+    print(
+        "Current preparation status: {}".format(
+            prepared_record.get("preparation_status", "not prepared")
+        )
+    )
+    flags = prepared_record.get("preparation_flags", [])
+    print("Current blockers/warnings: {}".format(", ".join(flags) or "(none)"))
+    if prepared_record.get("hold_classification", {}).get("privacy_duplicate_source_integrity"):
+        print("Integrity/privacy holds cannot be cleared in this correction workflow.")
+
+    values = review_values(candidate, prior)
+    topics = values["topics"]
+    tree_paths = values["tree_paths"]
+    if prompt_yes_no("Correct broad topics or detailed tree paths?"):
+        topics, tree_paths = prompt_edit(topics, tree_paths, available_paths)
+
+    updated_fields = {}
+    if tree_paths != values["tree_paths"]:
+        updated_fields["tree_mapping_status"] = "mapped" if tree_paths else "needs_source_mapping"
+
+    print("\nSource URL (open this destination to verify it): {}".format(
+        candidate.get("source_url", "(no URL)")
+    ))
+    link_type = input(
+        "Link type: [1] direct destination, [2] hub/source page, "
+        "[3] uncertain, Enter keeps {!r}: ".format(prior.get("link_type", "(missing)"))
+    ).strip()
+    link_types = {
+        "1": "direct destination",
+        "2": "hub page",
+        "3": "uncertain link",
+    }
+    if link_type:
+        if link_type not in link_types:
+            raise ValueError("Select link type 1, 2, 3, or leave blank.")
+        updated_fields["link_type"] = link_types[link_type]
+        updated_fields["link_type_source"] = (
+            "reviewer confirmed during targeted approval correction"
+        )
+
+    outdated = prompt_optional_yes_no(
+        "Is this resource potentially outdated? Current={!r}.".format(
+            prior.get("outdated_warning", "not recorded")
+        )
+    )
+    if outdated is not None:
+        updated_fields["outdated_warning"] = outdated
+
+    print("\nSource URL to open: {}".format(candidate.get("source_url", "(no URL)")))
+    manual_verified = prompt_yes_no(
+        "Did you manually open this URL and confirm it is the expected resource?"
+    )
+    reviewed_metadata = dict(prior.get("reviewed_catalog_metadata", {}))
+    if manual_verified:
+        verified_on = input(
+            "Verification date YYYY-MM-DD [{}]: ".format(date.today().isoformat())
+        ).strip() or date.today().isoformat()
+        try:
+            parsed_date = date.fromisoformat(verified_on)
+        except ValueError as error:
+            raise ValueError("Manual verification date must use YYYY-MM-DD.") from error
+        if parsed_date > date.today():
+            raise ValueError("Manual verification date cannot be in the future.")
+        sign_in_required = _prompt_required_yes_no(
+            "Was sign-in required to view the expected resource?"
+        )
+        updated_fields["manual_verification"] = {
+            "url": candidate.get("source_url", ""),
+            "expected_resource_confirmed": True,
+            "verified_on": parsed_date.isoformat(),
+            "sign_in_required": sign_in_required,
+        }
+        updated_fields["access_uncertain"] = sign_in_required
+        updated_fields["access_note"] = (
+            "Manual verification confirmed the expected resource on {}; sign-in {}."
+        ).format(
+            parsed_date.isoformat(),
+            "was required" if sign_in_required else "was not required",
+        )
+    else:
+        access_uncertain = prompt_optional_yes_no(
+            "Are access requirements still uncertain? Current={!r}.".format(
+                prior.get("access_uncertain", "not recorded")
+            )
+        )
+        if access_uncertain is True:
+            access_note = input(
+                "Access note explaining the uncertainty (required): "
+            ).strip()
+            if not access_note:
+                raise ValueError("An access note is required when access is uncertain.")
+            updated_fields["access_uncertain"] = True
+            updated_fields["access_note"] = access_note
+        elif access_uncertain is False and prior.get("access_uncertain") is not False:
+            print(
+                "Cannot record access as certain without manual verification; "
+                "the existing uncertainty is retained."
+            )
+
+    description_required = "source_supported_description_missing" in flags
+    keywords_required = "search_keywords_missing" in flags
+    if description_required or edit_metadata:
+        description = prepared_record.get("description", "")
+        if description:
+            print("\nCurrent source-supported description (review before changing):")
+            print("  {}".format(description))
+        title_draft = prepared_record.get("description_draft", "")
+        if description_required and title_draft:
+            print(
+                "\nTitle-only draft is not source evidence and will not be accepted: "
+                "{}".format(title_draft)
+            )
+        if description_required or edit_metadata:
+            print("Candidate source excerpt: {}".format(
+                candidate.get("evidence_excerpt", "(none)")
+            ))
+        source_description = input(
+            "Source-backed description (blank keeps current; must be supported by the source): "
+        ).strip()
+        if source_description:
+            source_excerpt = input(
+                "Supporting excerpt copied from the parsed source document: "
+            ).strip()
+            if source_excerpt:
+                if not _source_contains_excerpt(source_text, source_excerpt):
+                    raise ValueError(
+                        "Supporting excerpt must appear in the parsed source document."
+                    )
+                reviewed_metadata["description"] = {
+                    "value": source_description,
+                    "source_excerpt": source_excerpt,
+                    "confirmed_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                }
+
+    suggested_keywords = prepared_record.get("keywords", [])
+    if keywords_required or edit_metadata:
+        if suggested_keywords:
+            print(
+                "\nKeyword suggestions (review; do not accept automatically): {}".format(
+                    ", ".join(suggested_keywords)
+                )
+            )
+        keyword_input = input(
+            "Final source-backed keywords, comma-separated (blank keeps current): "
+        ).strip()
+        if keyword_input:
+            keyword_values = [value.strip() for value in keyword_input.split(",")]
+            source_terms = {
+                term.casefold()
+                for term in re.findall(
+                    r"[a-z0-9][a-z0-9'-]{1,}",
+                    "{} {}".format(candidate.get("title", ""), source_text),
+                    re.I,
+                )
+            }
+            if any(
+                not value
+                or any(
+                    term.casefold() not in source_terms
+                    for term in re.findall(r"[a-z0-9][a-z0-9'-]{1,}", value, re.I)
+                )
+                for value in keyword_values
+            ):
+                raise ValueError(
+                    "Each keyword must contain only terms present in the title or parsed source."
+                )
+            reviewed_metadata["keywords"] = {
+                "values": keyword_values,
+                "confirmed_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            }
+    if "staff_intent_not_supported_by_source" in flags and prompt_yes_no(
+        "Confirm that no staff intent is included because the source does not support one?"
+    ):
+        updated_fields["staff_intent_review_status"] = "not_applicable_confirmed"
+    if reviewed_metadata != prior.get("reviewed_catalog_metadata", {}):
+        updated_fields["reviewed_catalog_metadata"] = reviewed_metadata
+
+    updated = decision_record(
+        candidate,
+        "approved",
+        topics,
+        tree_paths,
+        prior=prior,
+        **updated_fields
+    )
+    if "updated_at_utc" in prior:
+        updated["updated_at_utc"] = prior["updated_at_utc"]
+    return updated
+
+
+def prepare_current_approvals(
+    state,
+    candidates,
+    catalog_resources,
+    tree_document,
+    snapshot_root,
+    verification_document=None,
+):
+    from .prepare_approved_resources import prepare_approved_resources, write_outputs
+
+    prepared = prepare_approved_resources(
+        {"decisions": state["decisions"]},
+        {"candidates": candidates},
+        {"resources": catalog_resources},
+        tree_document,
+        snapshot_root,
+        verification_document,
+    )
+    write_outputs(prepared)
+    return prepared
+
+
+def review_existing_approvals(
+    candidate_ids,
+    candidates_by_id,
+    catalog_resources,
+    available_paths,
+    tree_document,
+    state,
+    decisions_path,
+    snapshot_root,
+    verification_document,
+    edit_metadata=False,
+):
+    candidates = list(candidates_by_id.values())
+    decisions_hash = (
+        hashlib.sha256(decisions_path.read_bytes()).hexdigest()
+        if decisions_path.exists()
+        else None
+    )
+    backup_path = None
+    prepared = prepare_current_approvals(
+        state,
+        candidates,
+        catalog_resources,
+        tree_document,
+        snapshot_root,
+        verification_document,
+    )
+    prepared_by_id = {record["id"]: record for record in prepared["records"]}
+    for candidate_id in candidate_ids:
+        prior = state["decisions"].get(candidate_id, {})
+        candidate = candidates_by_id.get(candidate_id)
+        if prior.get("status") != "approved" or candidate is None:
+            print("Skipping {}; it is not an existing approved candidate.".format(candidate_id))
+            continue
+        record = prepared_by_id.get(candidate_id, {})
+        values = review_values(candidate, prior)
+        print("\nApproved resource: {}".format(candidate.get("title", "(untitled)")))
+        print("Source URL: {}".format(candidate.get("source_url", "(no URL)")))
+        print("Current topics: {}".format(", ".join(values["topics"]) or "(none)"))
+        print("Current tree paths: {}".format("; ".join(values["tree_paths"]) or "(none)"))
+        print(
+            "Current preparation status: {}".format(
+                record.get("preparation_status", "blocked or unavailable")
+            )
+        )
+        print(
+            "Exact preparation flags: {}".format(
+                ", ".join(record.get("preparation_flags", [])) or "(none)"
+            )
+        )
+        print("Actions: [E] Edit  [S] Skip  [Q] Quit")
+        action = input("Action: ").strip().casefold()
+        if action in ("q", "quit"):
+            break
+        if action in ("s", "skip"):
+            continue
+        if action not in ("e", "edit"):
+            print("Unknown action; resource skipped.")
+            continue
+        updated = edit_approved_candidate(
+            candidate,
+            prior,
+            available_paths,
+            record,
+            snapshot_root,
+            edit_metadata=edit_metadata,
+        )
+        if updated is None:
+            continue
+        current_hash = (
+            hashlib.sha256(decisions_path.read_bytes()).hexdigest()
+            if decisions_path.exists()
+            else None
+        )
+        if current_hash != decisions_hash:
+            raise RuntimeError(
+                "review_decisions.json changed while correction review was open; "
+                "no further edits were saved."
+            )
+        if backup_path is None:
+            backup_path = backup_review_state(decisions_path)
+            if backup_path:
+                print("Decision backup: {}".format(backup_path))
+        state["decisions"][candidate_id] = updated
+        save_review_state(decisions_path, state)
+        decisions_hash = hashlib.sha256(decisions_path.read_bytes()).hexdigest()
+        prepared = prepare_current_approvals(
+            state,
+            candidates,
+            catalog_resources,
+            tree_document,
+            snapshot_root,
+            verification_document,
+        )
+        prepared_by_id = {item["id"]: item for item in prepared["records"]}
+        current = prepared_by_id.get(candidate_id, {})
+        remaining = list(current.get("preparation_flags", []))
+        if not current:
+            blocked = next(
+                (
+                    item
+                    for item in prepared["blocked_records"]
+                    if item.get("candidate_id") == candidate_id
+                ),
+                {},
+            )
+            remaining = list(blocked.get("reasons", []))
+        print(
+            "Saved existing approval; updated preparation status: {}. "
+            "Remaining blockers: {}".format(
+                current.get("preparation_status", "blocked"),
+                ", ".join(remaining) or "(none)",
+            )
+        )
+
+    summary = prepared["summary"]
+    print(
+        "\nApproved resources after preparation: ready {}; needs review {}; blocked {}.".format(
+            summary["ready"], summary["needs_review"], summary["blocked"]
+        )
+    )
+    print("Prepared records and report were regenerated; no catalog or tree was changed.")
 
 
 def approval_decision_record(
@@ -1510,10 +2860,40 @@ def print_summary(candidates, decisions, priorities=None):
 
 def run(argv=None):
     args = parse_args(argv)
+    if args.edit_approval and args.edit_approvals:
+        raise ValueError("Use either --edit-approval or --edit-approvals, not both.")
+    if args.edit_metadata and not (args.edit_approval or args.edit_approvals):
+        raise ValueError("--edit-metadata requires --edit-approval or --edit-approvals.")
+    if (args.edit_approval or args.edit_approvals) and (
+        args.summary
+        or args.generate_reports
+        or args.generate_batch
+        or args.batch_file
+        or args.priority_tier
+        or args.topic
+        or args.unmapped_tree_topic
+        or args.resource_type
+        or args.manual_classification
+        or args.edited_pending
+    ):
+        raise ValueError("Targeted approval correction cannot be combined with other review modes or filters.")
     if args.limit is not None and args.limit < 1:
         raise ValueError("--limit must be positive.")
     if args.report_limit < 1:
         raise ValueError("--report-limit must be positive.")
+    if args.batch_size < 1 or args.batch_size > 100:
+        raise ValueError("--batch-size must be between 1 and 100.")
+    if args.generate_batch and args.batch_file:
+        raise ValueError("--generate-batch and --batch-file cannot be used together.")
+    if args.batch_file and (
+        args.priority_tier
+        or args.topic
+        or args.unmapped_tree_topic
+        or args.resource_type
+        or args.manual_classification
+        or args.edited_pending
+    ):
+        raise ValueError("--batch-file cannot be combined with candidate filters.")
     decisions_path = args.decisions.resolve()
     ignored_output_dir = (ROOT / "resource_candidate_discovery_output").resolve()
     if ignored_output_dir not in decisions_path.parents:
@@ -1536,6 +2916,7 @@ def run(argv=None):
     reference_date = reference_date_from_summary(discovery_summary)
     catalog_resources = load_catalog_resources(args.catalog)
     tree_topics = load_tree_topics(args.tree)
+    tree_document = read_json(args.tree)
     available_paths = sorted(tree_topics)
     unmapped_topics = unmapped_tree_topics(tree_topics)
     validate_candidate_suggestions(candidates, available_paths)
@@ -1546,6 +2927,86 @@ def run(argv=None):
         reference_date,
     )
     state = load_review_state(args.decisions)
+    verification_document = (
+        read_json(args.verification) if args.verification.is_file() else None
+    )
+
+    if args.edit_approval or args.edit_approvals:
+        candidates_by_id = {
+            candidate["candidate_id"]: candidate for candidate in candidates
+        }
+        prepared = prepare_current_approvals(
+            state,
+            candidates,
+            catalog_resources,
+            tree_document,
+            args.snapshot_root,
+            verification_document,
+        )
+        if args.edit_approval:
+            candidate_id = args.edit_approval
+            if state["decisions"].get(candidate_id, {}).get("status") != "approved":
+                raise ValueError("{} is not an existing approved decision.".format(candidate_id))
+            blocked_ids = {
+                item.get("candidate_id")
+                for item in prepared["blocked_records"]
+            }
+            if candidate_id in blocked_ids:
+                raise ValueError(
+                    "{} is blocked by source, provenance, privacy, or integrity validation "
+                    "and cannot be edited in the approval-correction workflow.".format(
+                        candidate_id
+                    )
+                )
+            candidate_ids = [candidate_id]
+        else:
+            candidate_ids = [
+                record["id"]
+                for record in prepared["records"]
+                if record.get("preparation_status") == "needs_review"
+            ]
+            print("Approved candidates held by preparation: {}".format(len(candidate_ids)))
+        review_existing_approvals(
+            candidate_ids,
+            candidates_by_id,
+            catalog_resources,
+            available_paths,
+            tree_document,
+            state,
+            decisions_path,
+            args.snapshot_root,
+            verification_document,
+            edit_metadata=args.edit_metadata,
+        )
+        return
+
+    if args.generate_batch:
+        batch = build_review_batch(
+            candidates,
+            state["decisions"],
+            catalog_resources,
+            priorities,
+            tree_topics,
+            reference_date,
+            snapshot_root=args.snapshot_root,
+            batch_size=args.batch_size,
+            verification_document=verification_document,
+        )
+        batch_path, report_path = write_review_batch(batch)
+        print("Review batch: {}".format(batch_path))
+        print("Review batch report: {}".format(report_path))
+        print(
+            "Proposed: {}; high-confidence: {}; uncertain: {}; privacy excluded: {}; "
+            "duplicate excluded: {}; outdated excluded: {}".format(
+                batch["summary"]["proposed"],
+                batch["summary"]["high_confidence"],
+                batch["summary"]["uncertain_classification"],
+                batch["summary"]["privacy_excluded"],
+                batch["summary"]["duplicate_excluded"],
+                batch["summary"]["potentially_outdated_excluded"],
+            )
+        )
+        return
 
     if args.generate_reports:
         priority_path, questionable_path = write_review_reports(
@@ -1582,18 +3043,30 @@ def run(argv=None):
                     ", ".join(sorted(available_types)),
                 )
             )
-    review_candidates = filter_and_sort_candidates(
-        candidates,
-        priorities,
-        sort_by=args.sort,
-        priority_filter=args.priority_tier,
-        topic=args.topic,
-        unmapped_tree_topic=unmapped_tree_topic,
-        resource_type=args.resource_type,
-        manual_classification=args.manual_classification,
-        edited_pending=args.edited_pending,
-        decisions=state["decisions"],
-    )
+    if args.batch_file:
+        review_candidates = load_review_batch_ids(
+            args.batch_file,
+            candidates,
+            state["decisions"],
+            catalog_resources,
+            priorities,
+            tree_topics,
+            reference_date,
+            snapshot_root=args.snapshot_root,
+        )
+    else:
+        review_candidates = filter_and_sort_candidates(
+            candidates,
+            priorities,
+            sort_by=args.sort,
+            priority_filter=args.priority_tier,
+            topic=args.topic,
+            unmapped_tree_topic=unmapped_tree_topic,
+            resource_type=args.resource_type,
+            manual_classification=args.manual_classification,
+            edited_pending=args.edited_pending,
+            decisions=state["decisions"],
+        )
     print("Candidates selected for review: {}".format(len(review_candidates)))
     interactive_review(
         review_candidates,

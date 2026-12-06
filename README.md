@@ -213,6 +213,27 @@ evidence review. Only suggestions whose meaningful topic-label terms are all pre
 document excerpt receive the tree-gap priority bonus. Saved review decisions remain keyed by
 candidate ID and are not changed when reports are generated or candidates are filtered.
 
+Generate a prioritized, grouped proposal batch for individual review:
+
+```bash
+python -m tree_tools.review_resource_candidates --generate-batch --batch-size 75
+```
+
+This writes `review_batch_proposals.json` and `review_batch_report.md` to the ignored discovery
+output directory. Descriptions and keywords are derived from parsed source documents; topic and
+tree suggestions include evidence-support notes, and uncertain assignments remain flagged.
+Candidates with saved decisions, privacy concerns, outdated warnings, duplicate/catalog matches,
+or source-integrity problems are held out. The batch is proposal-only and never approves or
+publishes resources. Review its candidate IDs through the existing per-resource workflow:
+
+```bash
+python -m tree_tools.review_resource_candidates --batch-file resource_candidate_discovery_output/review_batch_proposals.json
+```
+
+The batch-file mode rechecks candidate privacy, source, duplicate, and currentness criteria before
+review and refuses candidates with decisions saved since batch generation. Each candidate still
+requires an individual approve, reject, or edit action; existing decisions are never overwritten.
+
 Prepare a read-only catalog draft from approved decisions:
 
 ```bash
@@ -228,6 +249,21 @@ carried into the preparation output as warnings; HTTP 403 is not treated as proo
 broken, and a Google viewer's HTTP 200 does not establish access or document identity. The report
 classifies holds and may include title-based description or reviewer-metadata suggestions. These
 suggestions do not change saved decisions or make a held record ready for publication.
+
+Correct existing approvals held by preparation without rerunning the candidate approval flow:
+
+```bash
+python -m tree_tools.review_resource_candidates --edit-approvals
+python -m tree_tools.review_resource_candidates --edit-approval CANDIDATE_ID
+```
+
+The queue mode shows approved records currently marked `needs_review`; the targeted form handles
+one approved ID. Reviewers can replace topics/tree paths, confirm link type and source-backed
+metadata, and record a manual URL check with its date and sign-in requirement. Manual evidence is
+stored separately from automated link-verification results. Each saved correction keeps its
+`approved` status, regenerates the prepared JSON/report, and shows updated readiness and flags.
+Privacy, duplicate, source-evidence, and mapping holds are not cleared automatically; no catalog or
+information-tree file is modified.
 
 Verify approved resource URLs without changing review or catalog data:
 

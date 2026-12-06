@@ -340,6 +340,97 @@ class PrepareApprovedResourcesTests(unittest.TestCase):
             record["link_verification"]["interpretation"],
         )
 
+    def test_reviewed_source_metadata_and_manual_verification_clear_holds_separately(self):
+        decisions = copy.deepcopy(self.decisions_document)
+        decision = decisions["decisions"][self.candidate_id]
+        decision["link_type"] = "uncertain link"
+        baseline = self.prepare(decisions_document=decisions)
+        self.assertEqual(baseline["records"][0]["preparation_status"], "needs_review")
+
+        description = (
+            "Employees must complete the annual safety training before the first day of work."
+        )
+        decision.update({
+            "link_type": "direct destination",
+            "reviewed_catalog_metadata": {
+                "description": {
+                    "value": description,
+                    "source_excerpt": description,
+                },
+                "keywords": {
+                    "values": ["employees", "safety", "training"],
+                },
+            },
+            "manual_verification": {
+                "url": self.url,
+                "expected_resource_confirmed": True,
+                "verified_on": "2026-12-06",
+                "sign_in_required": False,
+            },
+            "access_uncertain": False,
+            "access_note": "Manually confirmed; sign-in was not required.",
+            "outdated_warning": False,
+        })
+        verification = {
+            "results": [{
+                "candidate_id": self.candidate_id,
+                "original_url": self.url,
+                "final_url": self.url,
+                "verification_state": "access_restricted",
+                "http_status": 403,
+                "content_type": "text/html",
+                "destination_reachable": False,
+                "authentication_or_sharing_may_be_required": True,
+                "response_kind": "error_page",
+                "resource_identity_verified": False,
+                "verification_timestamp": "2026-12-06T00:00:00+00:00",
+            }]
+        }
+        prepared = prepare_approved_resources(
+            decisions,
+            self.candidates_document,
+            self.catalog_document,
+            self.tree_document,
+            self.snapshot_root,
+            verification,
+        )
+        record = prepared["records"][0]
+
+        self.assertEqual(record["preparation_status"], "ready")
+        self.assertEqual(record["description"], description)
+        self.assertEqual(record["keywords"], ["employees", "safety", "training"])
+        self.assertEqual(
+            record["metadata_provenance"]["description"]["status"],
+            "reviewer_confirmed_source_backed",
+        )
+        self.assertTrue(record["manual_verification"]["expected_resource_confirmed"])
+        self.assertEqual(
+            record["automated_link_verification"]["verification_state"],
+            "access_restricted",
+        )
+        self.assertEqual(
+            record["link_verification"]["verification_state"],
+            "access_restricted",
+        )
+
+    def test_reviewed_description_requires_source_evidence(self):
+        decisions = copy.deepcopy(self.decisions_document)
+        decisions["decisions"][self.candidate_id]["reviewed_catalog_metadata"] = {
+            "description": {
+                "value": "A made-up description.",
+                "source_excerpt": "This phrase is absent from the source.",
+            }
+        }
+
+        prepared = self.prepare(decisions_document=decisions)
+
+        self.assertEqual(prepared["records"], [])
+        self.assertEqual(len(prepared["blocked_records"]), 1)
+        self.assertIn(
+            "Description evidence must appear in the parsed source document.",
+            prepared["blocked_records"][0]["reasons"][0],
+        )
+
     def test_exact_url_duplicate_is_blocked_and_near_title_is_flagged(self):
         exact_catalog = {
             "resources": [
@@ -370,6 +461,25 @@ class PrepareApprovedResourcesTests(unittest.TestCase):
         record = near["records"][0]
         self.assertEqual(record["preparation_status"], "needs_review")
         self.assertIn("near_duplicate_title", record["preparation_flags"])
+
+    def test_existing_catalog_id_is_reported_as_duplicate_not_source_id_mismatch(self):
+        catalog = {
+            "resources": [{
+                "id": self.candidate_id,
+                "title": self.title,
+                "url": self.url,
+            }]
+        }
+
+        prepared = self.prepare(catalog_document=catalog)
+
+        self.assertEqual(prepared["blocked_records"], [])
+        self.assertEqual(prepared["records"][0]["preparation_status"], "blocked")
+        self.assertIn(
+            "resource_id_already_exists_in_catalog",
+            prepared["records"][0]["preparation_flags"],
+        )
+        self.assertIn("exact_url_duplicate", prepared["records"][0]["preparation_flags"])
 
     def test_privacy_flagged_approval_is_excluded_without_leaking_title(self):
         private_candidate = dict(self.candidate)

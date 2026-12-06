@@ -267,6 +267,12 @@ def extract_description(body, title):
     return ""
 
 
+def _contains_source_excerpt(body, excerpt):
+    normalized_body = re.sub(r"\s+", " ", body or "").strip().casefold()
+    normalized_excerpt = re.sub(r"\s+", " ", excerpt or "").strip().casefold()
+    return bool(normalized_excerpt and normalized_excerpt in normalized_body)
+
+
 def draft_description_from_title(candidate, title_mismatch):
     if title_mismatch:
         return ""
@@ -699,6 +705,88 @@ def _verification_details(candidate_id, candidate, verification_map):
     return details
 
 
+def _manual_verification_details(candidate, decision):
+    item = decision.get("manual_verification")
+    if item is None:
+        return {}
+    if not isinstance(item, dict):
+        raise PreparationError("Manual verification evidence must be an object.")
+    if normalize_url(item.get("url", "")) != normalize_url(candidate.get("source_url", "")):
+        raise PreparationError("Manual verification URL does not match candidate provenance.")
+    if item.get("expected_resource_confirmed") is not True:
+        raise PreparationError("Manual verification must confirm the expected resource.")
+    verified_on_value = item.get("verified_on", "")
+    if not isinstance(verified_on_value, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}", verified_on_value
+    ):
+        raise PreparationError("Manual verification date must use YYYY-MM-DD.")
+    try:
+        verified_on = datetime.strptime(verified_on_value, "%Y-%m-%d").date()
+    except (TypeError, ValueError) as error:
+        raise PreparationError("Manual verification date must use YYYY-MM-DD.") from error
+    if verified_on > datetime.now(timezone.utc).date():
+        raise PreparationError("Manual verification date cannot be in the future.")
+    if not isinstance(item.get("sign_in_required"), bool):
+        raise PreparationError("Manual verification must record whether sign-in was required.")
+    return {
+        "url": candidate["source_url"],
+        "expected_resource_confirmed": True,
+        "verified_on": verified_on.isoformat(),
+        "sign_in_required": item["sign_in_required"],
+    }
+
+
+def _reviewed_metadata(decision, candidate, body):
+    metadata = decision.get("reviewed_catalog_metadata", {})
+    if not isinstance(metadata, dict):
+        raise PreparationError("Reviewed catalog metadata must be an object.")
+    result = {}
+
+    description = metadata.get("description")
+    if description is not None:
+        if not isinstance(description, dict):
+            raise PreparationError("Reviewed description metadata must be an object.")
+        value = description.get("value")
+        excerpt = description.get("source_excerpt")
+        if not isinstance(value, str) or not value.strip():
+            raise PreparationError("A reviewer-confirmed description cannot be blank.")
+        if not isinstance(excerpt, str) or not _contains_source_excerpt(body, excerpt):
+            raise PreparationError(
+                "Description evidence must appear in the parsed source document."
+            )
+        result["description"] = {
+            "value": value.strip(),
+            "source_excerpt": excerpt.strip(),
+        }
+
+    keywords = metadata.get("keywords")
+    if keywords is not None:
+        if not isinstance(keywords, dict):
+            raise PreparationError("Reviewed keyword metadata must be an object.")
+        values = keywords.get("values")
+        if (
+            not isinstance(values, list)
+            or not values
+            or any(not isinstance(value, str) or not value.strip() for value in values)
+            or len(values) != len(set(value.casefold() for value in values))
+        ):
+            raise PreparationError("Reviewer-confirmed keywords must be nonempty and unique.")
+        source_terms = {
+            token.casefold()
+            for token in WORD.findall(
+                "{} {}".format(candidate.get("title", ""), body)
+            )
+        }
+        for value in values:
+            terms = [token.casefold() for token in WORD.findall(value)]
+            if not terms or any(term not in source_terms for term in terms):
+                raise PreparationError(
+                    "Every reviewer-confirmed keyword must occur in the title or source document."
+                )
+        result["keywords"] = list(values)
+    return result
+
+
 def _review_metadata_suggestions(candidate, decision, catalog_resources, verification):
     suggestions = {}
     if not decision.get("link_type") or decision.get("link_type") == "uncertain link":
@@ -777,12 +865,20 @@ def _build_record(
     source_type, source_type_basis = infer_source_type(candidate, url)
     description = extract_description(body, candidate["title"])
     keywords = extract_keywords(candidate["title"], body)
+    reviewed_metadata = _reviewed_metadata(decision, candidate, body)
+    if "description" in reviewed_metadata:
+        description = reviewed_metadata["description"]["value"]
+    if "keywords" in reviewed_metadata:
+        keywords = reviewed_metadata["keywords"]
     staff_intent, staff_intent_status = extract_staff_intent(
         candidate, body, topics
     )
     description_draft = (
         draft_description_from_title(candidate, title_mismatch) if not description else ""
     )
+    if "description" in reviewed_metadata:
+        description_draft = ""
+    manual_verification = _manual_verification_details(candidate, decision)
     link_verification = _verification_details(
         candidate_id, candidate, verification_map
     )
@@ -809,7 +905,15 @@ def _build_record(
     if not link_type:
         flags.append("catalog_link_type_missing_or_uncertain")
     if staff_intent_status == "not_supported_by_explicit_source_action":
-        flags.append("staff_intent_not_supported_by_source")
+        if (
+            decision.get("staff_intent_review_status") is not None
+            and decision.get("staff_intent_review_status") != "not_applicable_confirmed"
+        ):
+            raise PreparationError("Staff-intent review status is invalid.")
+        if decision.get("staff_intent_review_status") == "not_applicable_confirmed":
+            staff_intent_status = "reviewer_confirmed_not_applicable"
+        else:
+            flags.append("staff_intent_not_supported_by_source")
     if not tree_paths:
         flags.append("tree_mapping_needed")
     if any(match["match_type"] in ("url", "approved_url") for match in duplicates):
@@ -843,22 +947,37 @@ def _build_record(
     else:
         status = "ready"
 
-    metadata_provenance = {
-        "description": {
-            "status": "source_supported_extract" if description else "missing",
+    description_provenance = {
+        "status": "source_supported_extract" if description else "missing",
+        "source_path": candidate["local_document_path"],
+        "method": "first suitable complete source sentence",
+    }
+    if "description" in reviewed_metadata:
+        description_provenance = {
+            "status": "reviewer_confirmed_source_backed",
             "source_path": candidate["local_document_path"],
-            "method": "first suitable complete source sentence",
-        },
+            "method": "reviewer-confirmed description with parsed-source evidence",
+            "source_excerpt": reviewed_metadata["description"]["source_excerpt"],
+        }
+    keyword_provenance = {
+        "status": "inferred_suggestion" if keywords else "missing",
+        "source_fields": ["title", "parsed_document_text"],
+        "method": "deterministic title-first terms and document frequency",
+    }
+    if "keywords" in reviewed_metadata:
+        keyword_provenance = {
+            "status": "reviewer_confirmed_source_terms",
+            "source_fields": ["title", "parsed_document_text"],
+            "method": "reviewer-confirmed keywords validated against source terms",
+        }
+    metadata_provenance = {
+        "description": description_provenance,
         "description_draft": {
             "status": "source_title_draft" if description_draft else "not_available",
             "source_fields": ["title", "source_url"] if description_draft else [],
             "requires_human_review": bool(description_draft),
         },
-        "keywords": {
-            "status": "inferred_suggestion" if keywords else "missing",
-            "source_fields": ["title", "parsed_document_text"],
-            "method": "deterministic title-first terms and document frequency",
-        },
+        "keywords": keyword_provenance,
         "staff_intent": {
             "status": staff_intent_status,
             "source_path": candidate["local_document_path"] if staff_intent else "",
@@ -896,6 +1015,8 @@ def _build_record(
         "description_draft": description_draft,
         "review_metadata_suggestions": metadata_suggestions,
         "link_verification": link_verification,
+        "automated_link_verification": link_verification,
+        "manual_verification": manual_verification,
         "review_status": decision.get("status", ""),
         "preparation_status": status,
         "preparation_flags": flags,
@@ -1000,7 +1121,11 @@ def prepare_approved_resources(
                 candidate["source_url"],
                 candidate["title"],
                 hashlib.sha256(body.encode("utf-8")).hexdigest(),
-                reserved_ids={str(resource.get("id", "")) for resource in catalog_resources},
+                reserved_ids={
+                    str(resource.get("id", ""))
+                    for resource in catalog_resources
+                    if str(resource.get("id", "")) != candidate_id
+                },
             )
             if candidate_id != expected_id:
                 raise PreparationError("Candidate ID does not match its source URL, title, and document.")
@@ -1075,6 +1200,10 @@ def summarize_preparation(records, blocked_records, approved_count):
     review_metadata_suggestions = sum(
         bool(record.get("review_metadata_suggestions")) for record in records
     )
+    manual_verified = sum(
+        bool(record.get("manual_verification", {}).get("expected_resource_confirmed"))
+        for record in records
+    )
     return {
         "approved_decisions": approved_count,
         "prepared_records": len(records),
@@ -1098,6 +1227,7 @@ def summarize_preparation(records, blocked_records, approved_count):
         "source_supported_staff_intents": source_supported_staff_intents,
         "description_drafts": description_drafts,
         "review_metadata_suggestions": review_metadata_suggestions,
+        "manual_verified_resources": manual_verified,
     }
 
 
@@ -1130,9 +1260,12 @@ def render_report(prepared):
         "- Reviewer metadata suggestion sets: {}".format(
             summary["review_metadata_suggestions"]
         ),
+        "- Manually verified expected resources: {}".format(
+            summary.get("manual_verified_resources", 0)
+        ),
         "- Hold categories may overlap; see the per-candidate classification below.",
         "",
-        "Descriptions are extracts from the local parsed snapshot, not live-source verification. Keywords, resource types, and source types are inferred suggestions; consult each record's `metadata_provenance`. Access uncertainty is preserved from the saved review decision.",
+        "Descriptions are extracts from the local parsed snapshot, not live-source verification. Keywords, resource types, and source types are inferred suggestions; consult each record's `metadata_provenance`. Automated URL checks remain in `automated_link_verification` / `link_verification`; manual reviewer evidence is separate in `manual_verification`.",
         "Source-supported staff-intent extractions may populate a draft record, but title-based descriptions and suggested review fields remain explicitly marked and do not clear holds. No saved decision or mapping is changed.",
     ]
     if summary.get("hold_category_counts"):
