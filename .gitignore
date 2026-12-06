@@ -25,6 +25,8 @@ Thumbs.db
 # MPS data (large crawled content stays local; the school list is needed by the app)
 data/*
 !data/schools.csv
+dataset_inspection_output/
+resource_candidate_discovery_output/
 # Feedback records (never commit staff comments)
 runtime/
 *.sqlite3
