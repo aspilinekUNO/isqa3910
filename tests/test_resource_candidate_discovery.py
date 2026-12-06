@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from build_resource_candidates import (
+from tree_tools.build_resource_candidates import (
     candidate_categories,
     duplicate_pair,
     is_low_value,

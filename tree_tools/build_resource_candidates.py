@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MANIFEST = ROOT / "data" / "MPS_Parsed_Content_2026-10-01" / "manifest.csv"
 DEFAULT_CATALOG = ROOT / "resource_catalog_candidate.json"
 DEFAULT_TREE = ROOT / "information_tree.json"

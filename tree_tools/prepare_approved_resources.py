@@ -11,17 +11,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from build_resource_candidates import (
+from .build_resource_candidates import (
     clean_document_body,
     normalize_title,
     normalize_url,
     privacy_flags,
     stable_candidate_id,
 )
-from review_resource_candidates import ALLOWED_TOPICS, is_privacy_flagged
+from .review_resource_candidates import ALLOWED_TOPICS, is_privacy_flagged
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "resource_candidate_discovery_output"
 DECISIONS_PATH = OUTPUT_DIR / "review_decisions.json"
 CANDIDATES_PATH = OUTPUT_DIR / "resource_candidates.json"

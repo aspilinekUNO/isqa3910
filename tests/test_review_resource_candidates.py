@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from review_resource_candidates import (
+from tree_tools.review_resource_candidates import (
     DuplicateApprovalError,
     assess_candidate_priority,
     content_supported_unmapped_paths,

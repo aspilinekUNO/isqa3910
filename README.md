@@ -120,12 +120,23 @@ isqa3910/
 │   ├── app.js
 │   ├── index.html
 │   └── styles.css
+├── tree_tools/
+│   ├── __init__.py
+│   ├── inspect_dataset.py
+│   ├── build_resource_candidates.py
+│   ├── review_resource_candidates.py
+│   ├── prepare_approved_resources.py
+│   ├── verify_resource_links.py
+│   └── publish_approved_resources.py
 ├── tests/
 │   ├── test_feedback.py
+│   ├── test_prepare_approved_resources.py
+│   ├── test_publish_approved_resources.py
 │   ├── test_resource_candidate_discovery.py
 │   ├── test_review_resource_candidates.py
 │   ├── test_search.py
-│   └── test_topic_filters.py
+│   ├── test_topic_filters.py
+│   └── test_verify_resource_links.py
 ├── crawler.py
 ├── mps_data.py
 ├── mps_resources.json
@@ -154,6 +165,8 @@ The regression data remains in the root-level `search_tests.json`.
 
 ## Resource candidate review
 
+Run all `tree_tools` modules below from the repository root with `python -m`.
+
 The terminal reviewer prioritizes candidates deterministically using the discovery summary's
 generation date. Priority is a review aid, not an approval. Privacy-blocked documents are
 withheld and cannot be approved by this workflow; they require a separate privacy review.
@@ -161,19 +174,19 @@ withheld and cannot be approved by this workflow; they require a separate privac
 Generate a 40-candidate priority report and a separate duplicate/outdated/questionable report:
 
 ```bash
-python review_resource_candidates.py --generate-reports
+python -m tree_tools.review_resource_candidates --generate-reports
 ```
 
 The reports are written under the Git-ignored `resource_candidate_discovery_output/` directory.
 The reviewer's default interactive order is highest priority first. Examples:
 
 ```bash
-python review_resource_candidates.py --topic Staff --resource-type staff_tools
-python review_resource_candidates.py --unmapped-tree-topic "Attendance reporting"
-python review_resource_candidates.py --manual-classification --priority-tier P2
-python review_resource_candidates.py --edited-pending
-python review_resource_candidates.py --sort candidate-id
-python review_resource_candidates.py --summary
+python -m tree_tools.review_resource_candidates --topic Staff --resource-type staff_tools
+python -m tree_tools.review_resource_candidates --unmapped-tree-topic "Attendance reporting"
+python -m tree_tools.review_resource_candidates --manual-classification --priority-tier P2
+python -m tree_tools.review_resource_candidates --edited-pending
+python -m tree_tools.review_resource_candidates --sort candidate-id
+python -m tree_tools.review_resource_candidates --summary
 ```
 
 Priority tiers are P1 (36+), P2 (22–35), P3 (8–21), and P4 (below 8), with privacy-blocked
@@ -194,7 +207,7 @@ candidate ID and are not changed when reports are generated or candidates are fi
 Prepare a read-only catalog draft from approved decisions:
 
 ```bash
-python prepare_approved_resources.py
+python -m tree_tools.prepare_approved_resources
 ```
 
 The script validates approved candidates against their saved provenance, parsed source documents,
@@ -202,6 +215,44 @@ catalog, and information tree. It writes `prepared_approved_resources.json` and
 `approval_preparation_report.md` under the Git-ignored `resource_candidate_discovery_output/`
 directory. The script does not change approvals, the catalog, or the tree; inferred metadata and
 questionable mappings are flagged for review.
+
+Verify approved resource URLs without changing review or catalog data:
+
+```bash
+python -m tree_tools.verify_resource_links
+```
+
+By default, the verifier checks approved candidates only. Use `--all-candidates` to include the
+other candidate records. It follows public redirects manually, rejects local/private destinations,
+uses HEAD plus a bounded streamed GET probe, and writes
+`resource_link_verification.json` and `resource_link_verification_report.md` in the ignored
+discovery-output directory. It does not use authentication, cookies, or environment proxies and
+does not retain response bodies. A reachable result indicates accessibility only; it does not
+verify that the linked document is the intended resource. Google-hosted HTML viewer shells are
+reported as inconclusive unless a login/permission signal or recognizable file signature is found;
+a 403 may also reflect automated-request blocking rather than a sharing-permission requirement.
+
+Inspect the parsed snapshot or build a deterministic candidate batch with:
+
+```bash
+python -m tree_tools.inspect_dataset
+python -m tree_tools.build_resource_candidates
+```
+
+Publish prepared, approved resources only after reviewing a dry-run:
+
+```bash
+python -m tree_tools.publish_approved_resources
+```
+
+The default run reports eligible additions and skipped records without changing the catalog or
+tree. It publishes only records whose saved decision is approved and whose preparation status is
+`ready`; it preserves review/provenance metadata and any available URL-verification warnings.
+After reviewing the report,
+`python -m tree_tools.publish_approved_resources --apply` explicitly enables updates. Apply mode
+creates timestamped backups in the ignored
+`resource_candidate_discovery_output/publish_backups/` directory, validates both resulting JSON
+files, and rolls both back if either update fails.
 
 ## Search
 

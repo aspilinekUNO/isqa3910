@@ -9,6 +9,9 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
 CATEGORY_PATTERNS = {
     "Forms": re.compile(
         r"\bforms?\b|\bapplications?\b|\bregistration\b|\bpermissions?\b|"
@@ -74,9 +77,8 @@ def find_manifest(explicit_path):
             raise FileNotFoundError("Manifest not found: {}".format(manifest))
         return manifest
 
-    repository = Path(__file__).resolve().parent
-    data_dir = repository / "data"
-    search_root = data_dir if data_dir.is_dir() else repository
+    data_dir = ROOT / "data"
+    search_root = data_dir if data_dir.is_dir() else ROOT
     matches = sorted(search_root.rglob("manifest.csv"))
     if not matches:
         raise FileNotFoundError(
@@ -309,7 +311,7 @@ def run():
     output_dir = (
         args.output_dir.resolve()
         if args.output_dir
-        else Path(__file__).resolve().parent / "dataset_inspection_output"
+        else ROOT / "dataset_inspection_output"
     )
     if output_dir == dataset_root or dataset_root in output_dir.parents:
         raise ValueError("Output directory must not be inside the snapshot.")

@@ -5,11 +5,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from build_resource_candidates import (
+from tree_tools.build_resource_candidates import (
     clean_document_body,
     stable_candidate_id,
 )
-from prepare_approved_resources import (
+from tree_tools.prepare_approved_resources import (
     prepare_approved_resources,
     render_report,
 )
