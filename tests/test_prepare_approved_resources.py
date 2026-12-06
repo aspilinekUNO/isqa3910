@@ -10,6 +10,10 @@ from tree_tools.build_resource_candidates import (
     stable_candidate_id,
 )
 from tree_tools.prepare_approved_resources import (
+    _reliable_link_type_inference,
+    _source_supported_structural_description,
+    classify_publication_flags,
+    extract_description,
     extract_staff_intent,
     prepare_approved_resources,
     render_report,
@@ -200,7 +204,7 @@ class PrepareApprovedResourcesTests(unittest.TestCase):
         )
         self.assertEqual(record["preparation_status"], "needs_review")
         report = render_report(result)
-        self.assertIn("Hold classification", report)
+        self.assertIn("Preparation flag categories", report)
         self.assertIn("Deterministic drafts for reviewer confirmation", report)
         self.assertEqual(
             result["summary"]["hold_category_counts"][
@@ -244,9 +248,15 @@ class PrepareApprovedResourcesTests(unittest.TestCase):
         record = prepared["records"][0]
         suggestions = record["review_metadata_suggestions"]
 
-        self.assertEqual(record["link_type"], "")
+        self.assertEqual(record["link_type"], "direct_destination")
         self.assertIsNone(record["access_uncertain"])
         self.assertEqual(record["preparation_status"], "needs_review")
+        self.assertEqual(
+            record["metadata_provenance"]["link_type"]["status"],
+            "inferred_from_url_and_document_type",
+        )
+        self.assertIn("review_outdated_status_missing", record["publication_blockers"])
+        self.assertIn("review_link_type_missing", record["publication_warnings"])
         self.assertEqual(suggestions["link_type"]["value"], "direct_destination")
         self.assertTrue(suggestions["access"]["access_uncertain"])
         self.assertIn("not a saved reviewer decision", suggestions["access"]["basis"])
@@ -255,6 +265,147 @@ class PrepareApprovedResourcesTests(unittest.TestCase):
         self.assertEqual(
             decisions["decisions"][self.candidate_id],
             original_decision,
+        )
+
+    def test_optional_flags_are_warnings_but_unresolved_mappings_still_block(self):
+        blockers, warnings = classify_publication_flags(
+            [
+                "access_unverified",
+                "staff_intent_not_supported_by_source",
+                "search_keywords_missing",
+                "cas_handbook_missing_academics_topic",
+            ]
+        )
+
+        self.assertEqual(blockers, [])
+        self.assertEqual(
+            warnings,
+            [
+                "access_unverified",
+                "cas_handbook_missing_academics_topic",
+                "search_keywords_missing",
+                "staff_intent_not_supported_by_source",
+            ],
+        )
+        blockers, warnings = classify_publication_flags(
+            [
+                "tasc_registration_mapped_to_absence_reporting",
+            ],
+            {"verification_state": "access_restricted"},
+        )
+        self.assertEqual(
+            blockers,
+            ["tasc_registration_mapped_to_absence_reporting"],
+        )
+        self.assertEqual(warnings, ["url_verification_access_restricted"])
+
+    def test_structural_descriptions_use_only_verified_document_content(self):
+        cas = _source_supported_structural_description(
+            {"title": "2025 CAS Handbook for students"},
+            "Creativity, Activity, Service (CAS) Handbook for students. "
+            "International Baccalaureate Diploma Program, Millard North High School.",
+        )
+        handbook = _source_supported_structural_description(
+            {"title": "2026-27 Millard North HS Student & Parent Handbook"},
+            "Millard North High School 2026 - 2027 Student & Parent Guide",
+        )
+        calendar = _source_supported_structural_description(
+            {"title": "2026-2027 District Fine Arts Calendar - Fall 2026 Dates"},
+            "| School | Ensemble(s)/Groups Performing/Showcasing | "
+            "Location of Performance | Date of Performance(s) | Time |",
+        )
+        benefits = _source_supported_structural_description(
+            {"title": "Voluntary Supplemental Health Benefits Slides"},
+            "Aetna Supplemental Health Plans Accident Critical Illness "
+            "Hospital Indemnity",
+        )
+        choir = _source_supported_structural_description(
+            {"title": "KMS Show Choir Handbook 26/27"},
+            "Vision for the Kiewit Show Choirs program.",
+        )
+        unsupported = _source_supported_structural_description(
+            {"title": "Unrelated resource"},
+            "A generic document with no relevant headings.",
+        )
+
+        self.assertEqual(
+            cas,
+            "Student handbook for the Creativity, Activity, Service (CAS) component "
+            "of the International Baccalaureate Diploma Program at Millard North "
+            "High School.",
+        )
+        self.assertEqual(
+            handbook,
+            "Student and parent guide for Millard North High School.",
+        )
+        self.assertEqual(choir, "Handbook for the Kiewit Show Choir program.")
+        self.assertEqual(
+            calendar,
+            "District fine arts performance calendar listing schools, ensembles, "
+            "locations, dates, and times.",
+        )
+        self.assertEqual(
+            benefits,
+            "Slides describe Aetna supplemental health plans for accident, critical "
+            "illness, and hospital indemnity coverage.",
+        )
+        self.assertEqual(unsupported, "")
+
+    def test_description_extraction_skips_promotional_introductions(self):
+        description = extract_description(
+            "Enjoy a performance of our students' incredible talent! "
+            "This calendar lists the current semester schedule of fine arts events "
+            "at our high schools.",
+            "Millard Fine Arts Performance Calendars",
+        )
+
+        self.assertEqual(
+            description,
+            "This calendar lists the current semester schedule of fine arts events "
+            "at our high schools.",
+        )
+
+    def test_title_only_hub_guess_does_not_clear_link_type_hold(self):
+        inferred_type, basis = _reliable_link_type_inference(
+            {
+                "title": "Staff Resources",
+                "source_url": "https://www.mpsomaha.org/staff/resources",
+                "document_type": "md_page",
+            },
+            [],
+        )
+
+        self.assertEqual(inferred_type, "")
+        self.assertIn("not independently verified", basis)
+
+    def test_source_with_sensitive_identifier_field_is_excluded(self):
+        raw_source = self.raw_source + "\n| LAST 4 SSN | Hours | Rate |\n"
+        self.source_path.write_text(raw_source, encoding="utf-8")
+        body = clean_document_body(raw_source, self.title)
+        candidate = dict(self.candidate)
+        candidate["candidate_id"] = stable_candidate_id(
+            self.url,
+            self.title,
+            hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            reserved_ids=set(),
+        )
+        decision = copy.deepcopy(self.decision)
+        decision["candidate_id"] = candidate["candidate_id"]
+        decisions = {
+            "schema_version": "1.0",
+            "decisions": {candidate["candidate_id"]: decision},
+        }
+
+        prepared = self.prepare(
+            decisions,
+            {"schema_version": "1.0", "candidates": [candidate]},
+        )
+
+        self.assertEqual(prepared["records"], [])
+        self.assertEqual(prepared["summary"]["privacy_excluded"], 1)
+        self.assertIn(
+            "source_document_privacy_or_sensitive_information_flagged",
+            prepared["blocked_records"][0]["reasons"],
         )
 
     def test_verification_warnings_preserve_conservative_http_interpretation(self):

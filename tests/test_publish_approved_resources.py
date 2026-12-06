@@ -167,6 +167,19 @@ class PublishApprovedResourcesTests(unittest.TestCase):
             "preparation_status_needs_review",
         )
 
+    def test_missing_optional_keywords_do_not_prevent_publication(self):
+        record = copy.deepcopy(self.record)
+        record.pop("keywords")
+        prepared = {"schema_version": "1.0", "records": [record]}
+
+        plan = self.plan(prepared=prepared)
+
+        self.assertEqual(plan["summary"]["proposed_new_resources"], 1)
+        self.assertEqual(
+            plan["proposed_catalog_records"][0]["keywords"],
+            [],
+        )
+
     def test_existing_url_and_id_duplicates_are_not_added_again(self):
         existing_catalog = {
             "resources": [

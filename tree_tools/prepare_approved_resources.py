@@ -65,6 +65,16 @@ GRADE_SCOPE = re.compile(
     r"\b(?:(?P<ordinal>[1-9])(?:st|nd|rd|th)\s+grade|grade\s+(?P<plain>[1-9]))\b",
     re.I,
 )
+PROMOTIONAL_DESCRIPTION = re.compile(
+    r"^(?:enjoy\b|welcome\b|life happens\b|which is why i\b|"
+    r"my premiums\b|vision:)",
+    re.I,
+)
+SENSITIVE_IDENTIFIER_FIELD = re.compile(
+    r"\b(?:last\s+(?:four|4)\s+(?:digits?\s+of\s+)?ssn|"
+    r"social\s+security\s+(?:number|no\.?)|ssn)\b",
+    re.I,
+)
 
 STOP_WORDS = {
     "about", "after", "all", "also", "and", "any", "are", "for", "from",
@@ -258,6 +268,8 @@ def extract_description(body, title):
         if len(sentence) < 45 or len(sentence) > 280 or len(sentence.split()) < 8:
             continue
         if not re.search(r"[.!?]$", sentence):
+            continue
+        if PROMOTIONAL_DESCRIPTION.search(sentence):
             continue
         if EMAIL.search(sentence) or PHONE.search(sentence) or URL_IN_TEXT.search(sentence):
             continue
@@ -598,6 +610,29 @@ ACCESS_FLAGS = {
     "review_access_uncertainty_invalid",
     "catalog_link_type_missing_or_uncertain",
 }
+NON_BLOCKING_FLAGS = {
+    "access_unverified",
+    "review_access_uncertainty_missing",
+    "review_access_uncertainty_invalid",
+    "review_access_note_missing",
+    "review_link_type_missing",
+    "edited_handbook_missing_link_or_access_review",
+    "staff_intent_not_supported_by_source",
+    "search_keywords_missing",
+    "payroll_policy_missing_staff_topic",
+    "employee_benefits_missing_staff_topic",
+    "certificate_policy_missing_licensure_path",
+    "curriculum_policy_missing_academics_topic",
+    "cas_handbook_missing_academics_topic",
+}
+# These flags describe supplemental assignments, not invalid saved paths.
+OPTIONAL_MAPPING_FLAGS = {
+    "payroll_policy_missing_staff_topic",
+    "employee_benefits_missing_staff_topic",
+    "certificate_policy_missing_licensure_path",
+    "curriculum_policy_missing_academics_topic",
+    "cas_handbook_missing_academics_topic",
+}
 INTEGRITY_FLAG_MARKERS = (
     "privacy",
     "duplicate",
@@ -630,7 +665,9 @@ def classify_hold_flags(flags, link_verification=None):
                 "tree_",
             )
         )
+        and flag not in OPTIONAL_MAPPING_FLAGS
     )
+    optional_mapping = sorted(set(flags) & OPTIONAL_MAPPING_FLAGS)
     access = sorted(set(flags) & ACCESS_FLAGS)
     integrity = sorted(
         flag
@@ -643,6 +680,8 @@ def classify_hold_flags(flags, link_verification=None):
         categories["source_backed_metadata"] = source_metadata
     if mapping:
         categories["mapping_requires_human_review"] = mapping
+    if optional_mapping:
+        categories["optional_mapping_warnings"] = optional_mapping
     if link_verification:
         state = link_verification.get("verification_state")
         if state and state not in ("reachable",):
@@ -654,6 +693,37 @@ def classify_hold_flags(flags, link_verification=None):
     if integrity:
         categories["privacy_duplicate_source_integrity"] = sorted(set(integrity))
     return categories
+
+
+def classify_publication_flags(flags, link_verification=None):
+    """Split saved preparation flags into publication blockers and warnings."""
+    blockers = sorted(set(flags) - NON_BLOCKING_FLAGS)
+    warnings = sorted(set(flags) & NON_BLOCKING_FLAGS)
+    state = (
+        link_verification.get("verification_state")
+        if isinstance(link_verification, dict)
+        else None
+    )
+    if state == "not_found":
+        blockers.append("url_verification_not_found")
+    elif state == "unmatched":
+        blockers.append("verification_result_url_mismatch")
+    elif state and state != "reachable":
+        warnings.append("url_verification_{}".format(state))
+    if (
+        isinstance(link_verification, dict)
+        and link_verification.get("resource_identity_verified") is not True
+        and state == "reachable"
+    ):
+        warnings.append("resource_identity_not_verified")
+    return sorted(set(blockers)), sorted(set(warnings))
+
+
+def _reliable_link_type_inference(candidate, catalog_resources):
+    inferred_type, basis = candidate_link_type(candidate, catalog_resources)
+    if inferred_type == "uncertain link" or "not independently verified" in basis:
+        return "", basis
+    return inferred_type, basis
 
 
 def _verification_details(candidate_id, candidate, verification_map):
@@ -790,7 +860,13 @@ def _reviewed_metadata(decision, candidate, body):
 def _review_metadata_suggestions(candidate, decision, catalog_resources, verification):
     suggestions = {}
     if not decision.get("link_type") or decision.get("link_type") == "uncertain link":
-        inferred_type, basis = candidate_link_type(candidate, catalog_resources)
+        inferred_type, basis = _reliable_link_type_inference(
+            candidate, catalog_resources
+        )
+        review_required = decision.get("link_type") == "uncertain link"
+        if not inferred_type:
+            inferred_type, basis = candidate_link_type(candidate, catalog_resources)
+            review_required = True
         if inferred_type:
             normalized_type = {
                 "direct destination": "direct_destination",
@@ -801,7 +877,7 @@ def _review_metadata_suggestions(candidate, decision, catalog_resources, verific
                 suggestions["link_type"] = {
                     "value": normalized_type,
                     "basis": basis,
-                    "review_required": True,
+                    "review_required": review_required,
                 }
     if "access_uncertain" not in decision or not isinstance(
         decision.get("access_uncertain"), bool
@@ -837,6 +913,77 @@ def _review_metadata_suggestions(candidate, decision, catalog_resources, verific
     return suggestions
 
 
+def _source_supported_structural_description(candidate, body):
+    title = str(candidate.get("title", ""))
+    normalized_body = re.sub(r"\s+", " ", body or "").casefold()
+    if (
+        "cas handbook" in title.casefold()
+        and "creativity, activity, service" in normalized_body
+        and "international baccalaureate" in normalized_body
+        and "millard north high school" in normalized_body
+    ):
+        return (
+            "Student handbook for the Creativity, Activity, Service (CAS) component "
+            "of the International Baccalaureate Diploma Program at Millard North "
+            "High School."
+        )
+
+    if (
+        "show choir" in title.casefold()
+        and "kiewit show choir" in normalized_body
+    ):
+        return "Handbook for the Kiewit Show Choir program."
+
+    if (
+        "handbook" in title.casefold()
+        and "student" in normalized_body
+        and "parent guide" in normalized_body
+        and "millard north high school" in normalized_body
+    ):
+        return "Student and parent guide for Millard North High School."
+
+    if (
+        "show choir handbook" in title.casefold()
+        and "show choir program" in normalized_body
+    ):
+        school_match = re.search(
+            r"\b((?:millard north|kiewit) middle school)\s+show choir program\b",
+            normalized_body,
+            re.I,
+        )
+        if school_match:
+            return "Handbook for the {} Show Choir Program.".format(
+                school_match.group(1).title()
+            )
+
+    if (
+        "supplemental health benefits" in title.casefold()
+        and "aetna supplemental health plans" in normalized_body
+        and all(
+            term in normalized_body
+            for term in ("accident", "critical illness", "hospital indemnity")
+        )
+    ):
+        return (
+            "Slides describe Aetna supplemental health plans for accident, critical "
+            "illness, and hospital indemnity coverage."
+        )
+
+    if (
+        "fine arts" in title.casefold()
+        and "calendar" in title.casefold()
+        and all(
+            term in normalized_body
+            for term in ("school", "ensemble", "location", "date", "time")
+        )
+    ):
+        return (
+            "District fine arts performance calendar listing schools, ensembles, "
+            "locations, dates, and times."
+        )
+    return ""
+
+
 def _build_record(
     candidate_id,
     candidate,
@@ -859,11 +1006,25 @@ def _build_record(
         "source_page_or_hub": "source_page_or_hub",
         "direct_destination": "direct_destination",
     }.get(link_type_value, "") if isinstance(link_type_value, str) else ""
+    inferred_link_type_basis = ""
+    if not link_type and not link_type_value:
+        inferred_type, inferred_link_type_basis = _reliable_link_type_inference(
+            candidate, catalog_resources
+        )
+        link_type = {
+            "direct destination": "direct_destination",
+            "hub page": "source_page_or_hub",
+        }.get(inferred_type, "")
     resource_type, resource_type_basis = infer_resource_type(
         candidate, body, frontmatter
     )
     source_type, source_type_basis = infer_source_type(candidate, url)
-    description = extract_description(body, candidate["title"])
+    description = _source_supported_structural_description(candidate, body)
+    if description:
+        description_method = "summary of source headings and document structure"
+    else:
+        description = extract_description(body, candidate["title"])
+        description_method = "first suitable complete source sentence"
     keywords = extract_keywords(candidate["title"], body)
     reviewed_metadata = _reviewed_metadata(decision, candidate, body)
     if "description" in reviewed_metadata:
@@ -939,10 +1100,12 @@ def _build_record(
     duplicate_blocked = any(
         match["match_type"] in ("url", "approved_url") for match in duplicates
     )
-    review_flags = [flag for flag in flags if flag not in ("access_unverified",)]
-    if duplicate_blocked and not decision.get("distinct_resource_confirmed"):
+    publication_blockers, publication_warnings = classify_publication_flags(
+        flags, link_verification
+    )
+    if duplicate_blocked:
         status = "blocked"
-    elif review_flags or duplicate_blocked:
+    elif publication_blockers:
         status = "needs_review"
     else:
         status = "ready"
@@ -950,8 +1113,10 @@ def _build_record(
     description_provenance = {
         "status": "source_supported_extract" if description else "missing",
         "source_path": candidate["local_document_path"],
-        "method": "first suitable complete source sentence",
+        "method": description_method,
     }
+    if description and description_method.startswith("summary"):
+        description_provenance["status"] = "source_supported_structural_summary"
     if "description" in reviewed_metadata:
         description_provenance = {
             "status": "reviewer_confirmed_source_backed",
@@ -991,8 +1156,17 @@ def _build_record(
             "basis": source_type_basis,
         },
         "link_type": {
-            "status": "saved_review_decision" if link_type else "missing_or_uncertain",
+            "status": (
+                "saved_review_decision"
+                if isinstance(link_type_value, str) and link_type_value
+                else (
+                    "inferred_from_url_and_document_type"
+                    if link_type and inferred_link_type_basis
+                    else "missing_or_uncertain"
+                )
+            ),
             "reviewer_basis": decision.get("link_type_source", ""),
+            "inference_basis": inferred_link_type_basis,
         },
     }
 
@@ -1009,7 +1183,11 @@ def _build_record(
         "source_type": source_type,
         "link_type": link_type,
         "access_note": decision.get("access_note", ""),
-        "access_uncertain": decision.get("access_uncertain"),
+        "access_uncertain": (
+            decision.get("access_uncertain")
+            if isinstance(decision.get("access_uncertain"), bool)
+            else None
+        ),
         "information_tree_paths": tree_paths,
         "source_provenance": dict(provenance),
         "description_draft": description_draft,
@@ -1020,6 +1198,8 @@ def _build_record(
         "review_status": decision.get("status", ""),
         "preparation_status": status,
         "preparation_flags": flags,
+        "publication_blockers": publication_blockers,
+        "publication_warnings": publication_warnings,
         "hold_classification": classify_hold_flags(flags, link_verification),
         "duplicate_matches": duplicates,
         "metadata_provenance": metadata_provenance,
@@ -1110,10 +1290,15 @@ def prepare_approved_resources(
                 candidate.get("document_type", ""),
                 raw_text,
             )
-            if full_document_flags:
+            sensitive_identifier_field = bool(
+                SENSITIVE_IDENTIFIER_FIELD.search(raw_text)
+            )
+            if full_document_flags or sensitive_identifier_field:
                 blocked_records.append({
                     "candidate_id": candidate_id,
-                    "reasons": ["source_document_privacy_flagged"],
+                    "reasons": [
+                        "source_document_privacy_or_sensitive_information_flagged"
+                    ],
                 })
                 continue
 
@@ -1182,9 +1367,8 @@ def summarize_preparation(records, blocked_records, approved_count):
     )
     verification_states = Counter()
     for record in records:
-        if record.get("preparation_status") != "needs_review":
-            continue
-        hold_category_counts.update(record.get("hold_classification", {}).keys())
+        if record.get("preparation_status") == "needs_review":
+            hold_category_counts.update(record.get("hold_classification", {}).keys())
     for record in records:
         state = record.get("link_verification", {}).get("verification_state")
         if state:
@@ -1211,7 +1395,10 @@ def summarize_preparation(records, blocked_records, approved_count):
         "needs_review": counts["needs_review"],
         "blocked": counts["blocked"],
         "privacy_excluded": sum(
-            any("privacy" in reason for reason in item.get("reasons", []))
+            any(
+                "privacy" in reason or "sensitive_information" in reason
+                for reason in item.get("reasons", [])
+            )
             for item in blocked_records
         ),
         "exact_url_duplicates": sum(
@@ -1223,6 +1410,12 @@ def summarize_preparation(records, blocked_records, approved_count):
             for record in records
         ),
         "hold_category_counts": dict(sorted(hold_category_counts.items())),
+        "publication_blocker_count": sum(
+            len(record.get("publication_blockers", [])) for record in records
+        ),
+        "publication_warning_count": sum(
+            len(record.get("publication_warnings", [])) for record in records
+        ),
         "verification_states": dict(sorted(verification_states.items())),
         "source_supported_staff_intents": source_supported_staff_intents,
         "description_drafts": description_drafts,
@@ -1263,14 +1456,21 @@ def render_report(prepared):
         "- Manually verified expected resources: {}".format(
             summary.get("manual_verified_resources", 0)
         ),
-        "- Hold categories may overlap; see the per-candidate classification below.",
+        "- Publication blocker flags: {}".format(
+            summary.get("publication_blocker_count", 0)
+        ),
+        "- Non-blocking warning flags: {}".format(
+            summary.get("publication_warning_count", 0)
+        ),
+        "- Hold categories may overlap; see the per-candidate classifications below.",
         "",
-        "Descriptions are extracts from the local parsed snapshot, not live-source verification. Keywords, resource types, and source types are inferred suggestions; consult each record's `metadata_provenance`. Automated URL checks remain in `automated_link_verification` / `link_verification`; manual reviewer evidence is separate in `manual_verification`.",
-        "Source-supported staff-intent extractions may populate a draft record, but title-based descriptions and suggested review fields remain explicitly marked and do not clear holds. No saved decision or mapping is changed.",
+        "Descriptions are source extracts or summaries of the local parsed snapshot, not live-source verification. Keywords, resource types, source types, and inferred link types are identified in `metadata_provenance`. Automated URL checks remain in `automated_link_verification` / `link_verification`; manual reviewer evidence is separate in `manual_verification`.",
+        "Optional metadata and access warnings are preserved without independently holding publication. Existing topics and tree paths are unchanged. No saved decision, catalog record, or tree mapping is changed.",
+        "Optional mapping warnings identify additional discovery paths that were not added; the human-approved assignments remain unchanged.",
     ]
     if summary.get("hold_category_counts"):
-        lines.extend(["", "## Hold classification", ""])
-        lines.append("Classification counts overlap because one candidate may have multiple holds.")
+        lines.extend(["", "## Preparation flag categories", ""])
+        lines.append("Category counts overlap; publication blockers and warnings are distinguished in each record.")
         lines.append(
             "Access-verification entries are warnings and do not independently block preparation."
         )
@@ -1286,31 +1486,23 @@ def render_report(prepared):
             "",
             "An HTTP 403 is recorded as access-restricted, not not-found. A Google viewer HTTP 200/206 does not establish that the document is accessible or that its identity is verified.",
             "",
-            "| Candidate ID | Title | Hold categories | Required next step |",
-            "|---|---|---|---|",
+            "| Candidate ID | Title | Preparation status | Blocking reasons | Non-blocking warnings |",
+            "|---|---|---|---|---|",
         ])
         for record in sorted(
             (
                 item for item in prepared["records"]
-                if item["preparation_status"] == "needs_review"
+                if item["preparation_status"] != "ready"
             ),
             key=lambda item: item["id"],
         ):
-            categories = record.get("hold_classification", {})
-            if "mapping_requires_human_review" in categories:
-                next_step = "Reviewer must confirm or replace mappings."
-            elif "mechanical_metadata" in categories:
-                next_step = "Review the suggested link/access values and record freshness status."
-            elif "source_backed_metadata" in categories:
-                next_step = "Review source-backed drafts; unsupported fields remain blank."
-            else:
-                next_step = "Review the flagged metadata before publication."
             lines.append(
-                "| {} | {} | {} | {} |".format(
+                "| {} | {} | {} | {} | {} |".format(
                     _md(record["id"]),
                     _md(record.get("title")),
-                    _md(", ".join(categories) or "not classified"),
-                    _md(next_step),
+                    _md(record["preparation_status"]),
+                    _md(", ".join(record.get("publication_blockers", [])) or "none"),
+                    _md(", ".join(record.get("publication_warnings", [])) or "none"),
                 )
             )
     draft_records = [
@@ -1367,14 +1559,19 @@ def render_report(prepared):
         if not by_status[status]:
             lines.extend(["", "None."])
             continue
-        lines.extend(["", "| Candidate ID | Title | URL | Preparation flags |", "|---|---|---|---|"])
+        lines.extend([
+            "",
+            "| Candidate ID | Title | URL | Blocking reasons | Non-blocking warnings |",
+            "|---|---|---|---|---|",
+        ])
         for record in sorted(by_status[status], key=lambda item: item["id"]):
             lines.append(
-                "| {} | {} | {} | {} |".format(
+                "| {} | {} | {} | {} | {} |".format(
                     _md(record["id"]),
                     _md(record.get("title")),
                     _md(record.get("url")),
-                    _md(", ".join(record.get("preparation_flags", [])) or "none"),
+                    _md(", ".join(record.get("publication_blockers", [])) or "none"),
+                    _md(", ".join(record.get("publication_warnings", [])) or "none"),
                 )
             )
     if prepared["blocked_records"]:

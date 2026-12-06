@@ -227,11 +227,11 @@ def _validate_prepared_record(record, decision, tree_paths):
         raise PublishValidationError("Metadata provenance must be an object.")
 
     _normalize_safe_url(record.get("url"))
-    keywords = record.get("keywords")
-    if not isinstance(keywords, list) or not keywords or any(
+    keywords = record.get("keywords", [])
+    if not isinstance(keywords, list) or any(
         not isinstance(keyword, str) or not keyword.strip() for keyword in keywords
     ):
-        raise PublishValidationError("Resource keywords must be non-empty strings.")
+        raise PublishValidationError("Resource keywords must be strings.")
     topics = record.get("topics")
     if not isinstance(topics, list) or not topics:
         raise PublishValidationError("Resource must have at least one broad topic.")
@@ -310,7 +310,7 @@ def _catalog_record(record, verification_result, decision):
         "title": record["title"],
         "description": record["description"],
         "url": record["url"],
-        "keywords": list(record["keywords"]),
+        "keywords": list(record.get("keywords", [])),
         "staff_intent": record.get("staff_intent", ""),
         "source": record["source"],
         "source_type": record["source_type"],
@@ -528,7 +528,6 @@ def _validate_required_result_record(record):
         "title",
         "description",
         "url",
-        "keywords",
         "source",
         "source_type",
         "link_type",
@@ -546,6 +545,11 @@ def _validate_required_result_record(record):
                 ", ".join(missing)
             )
         )
+    keywords = record.get("keywords", [])
+    if not isinstance(keywords, list) or any(
+        not isinstance(keyword, str) or not keyword.strip() for keyword in keywords
+    ):
+        raise PublishValidationError("Published resource keywords must be strings.")
     if (
         not isinstance(record.get("title"), str)
         or not record["title"].strip()
