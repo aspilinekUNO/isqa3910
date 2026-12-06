@@ -34,6 +34,15 @@ Original MPS Resource Links
 
 The project also contains a larger parsed MPS document collection that can be searched separately. Future work will investigate combining the curated information tree with full-document retrieval.
 
+## Information tree browsing
+
+After sign-in, the frontend loads the category hierarchy from `GET /api/information-tree`. The
+endpoint resolves each topic's resource IDs against `resource_catalog_candidate.json` and returns
+each mapped resource once, keyed by ID. Empty topics remain visible with an explicit “No resources
+mapped” state; unresolved IDs are reported but are not rendered as links. Document destinations
+are labeled separately from ordinary webpages. Tree feedback continues to use the stable resource
+IDs.
+
 ## Data Sources
 
 ### Curated Information Tree
@@ -214,7 +223,11 @@ The script validates approved candidates against their saved provenance, parsed 
 catalog, and information tree. It writes `prepared_approved_resources.json` and
 `approval_preparation_report.md` under the Git-ignored `resource_candidate_discovery_output/`
 directory. The script does not change approvals, the catalog, or the tree; inferred metadata and
-questionable mappings are flagged for review.
+questionable mappings are flagged for review. When available, saved URL verification results are
+carried into the preparation output as warnings; HTTP 403 is not treated as proof a resource is
+broken, and a Google viewer's HTTP 200 does not establish access or document identity. The report
+classifies holds and may include title-based description or reviewer-metadata suggestions. These
+suggestions do not change saved decisions or make a held record ready for publication.
 
 Verify approved resource URLs without changing review or catalog data:
 

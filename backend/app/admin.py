@@ -116,20 +116,24 @@ def require_admin(request: Request, credentials: HTTPBasicCredentials = Depends(
 def catalog():
     """Every resource staff can rate: search results plus Information Tree destinations."""
     search_resources = json.loads((ROOT / 'mps_resources.json').read_text(encoding='utf-8'))
-    catalog_data = json.loads((ROOT / 'resource_catalog.json').read_text(encoding='utf-8'))
 
     seen = {r.get('resource_id') for r in search_resources}
     direct_resources = []
-    for item in catalog_data.get('resources', []):
-        if not item.get('id') or not item.get('url') or item['id'] in seen:
+    for filename in ('resource_catalog.json', 'resource_catalog_candidate.json'):
+        catalog_path = ROOT / filename
+        if not catalog_path.is_file():
             continue
-        seen.add(item['id'])
-        direct_resources.append({
-            'resource_id': item['id'],
-            'resource_name': item.get('title', item['id']),
-            'category': 'Information Tree',
-            'source_url': item['url'],
-        })
+        catalog_data = json.loads(catalog_path.read_text(encoding='utf-8'))
+        for item in catalog_data.get('resources', []):
+            if not item.get('id') or not item.get('url') or item['id'] in seen:
+                continue
+            seen.add(item['id'])
+            direct_resources.append({
+                'resource_id': item['id'],
+                'resource_name': item.get('title', item['id']),
+                'category': 'Information Tree',
+                'source_url': item['url'],
+            })
     return search_resources + direct_resources
 
 

@@ -3,7 +3,9 @@
   "resources": [
     {
       "id": "STAFF-001",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "Staff Links",
       "description": "Alphabetical staff link hub containing employee systems, instructional resources, benefits links, and support links.",
       "url": "https://www.mpsomaha.org/staff-links",
@@ -35,7 +37,9 @@
     },
     {
       "id": "MPS-DIRECT-001",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "Employee Access Center",
       "description": "Employee personal information and self-service.",
       "url": "https://pay.mpsomaha.org/",
@@ -70,7 +74,9 @@
     },
     {
       "id": "MPS-DIRECT-004",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "eFinance Login",
       "description": "District eFinance application.",
       "url": "https://efinance.esu3.org/",
@@ -87,7 +93,9 @@
     },
     {
       "id": "MPS-DIRECT-005",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "Technology Helpdesk Ticket",
       "description": "Staff technical support ticket system; access may require staff login.",
       "url": "https://helpdesk.mpsomaha.org/",
@@ -105,7 +113,10 @@
     },
     {
       "id": "MPS-DIRECT-006",
-      "topics": ["Students", "Staff"],
+      "topics": [
+        "Students",
+        "Staff"
+      ],
       "title": "Synergy Student Information System",
       "description": "Staff login to student information and gradebook.",
       "url": "https://ne-mps.edupoint.com/",
@@ -124,7 +135,9 @@
     },
     {
       "id": "MPS-DIRECT-007",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "Synergy Daily Substitute Login",
       "description": "Substitute teacher access.",
       "url": "https://ne-mps.edupoint.com/LoginSub.aspx",
@@ -143,7 +156,10 @@
     },
     {
       "id": "MPS-DIRECT-008",
-      "topics": ["Academics", "Staff"],
+      "topics": [
+        "Academics",
+        "Staff"
+      ],
       "title": "Elementary Math Resources",
       "description": "Elementary math teacher resources.",
       "url": "https://sites.google.com/mpsomaha.org/mpselementarymathresourcepage/home",
@@ -160,7 +176,10 @@
     },
     {
       "id": "MPS-DIRECT-009",
-      "topics": ["Academics", "Staff"],
+      "topics": [
+        "Academics",
+        "Staff"
+      ],
       "title": "DARE Assessment & Data Resources",
       "description": "Staff assessment and data resources; sign-in may be required.",
       "url": "https://sites.google.com/mpsomaha.org/dare-training/home",
@@ -178,7 +197,10 @@
     },
     {
       "id": "MPS-DIRECT-010",
-      "topics": ["Academics", "Staff"],
+      "topics": [
+        "Academics",
+        "Staff"
+      ],
       "title": "MAP Growth Assessment Resources",
       "description": "MAP Growth assessment resources; sign-in may be required.",
       "url": "https://sites.google.com/mpsomaha.org/dare-training/assessment/map-growth",
@@ -213,7 +235,9 @@
     },
     {
       "id": "MPS-DIRECT-012",
-      "topics": ["Policies & Forms"],
+      "topics": [
+        "Policies & Forms"
+      ],
       "title": "Digital Resource Approval List",
       "description": "Approved digital applications and related permissions.",
       "url": "https://sites.google.com/mpsomaha.org/mps-digital-resource-list/home",
@@ -231,7 +255,9 @@
     },
     {
       "id": "MPS-DIRECT-013",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "Better & Better Staff Development",
       "description": "Staff development registration system.",
       "url": "https://millard.truenorthlogic.com/",
@@ -249,7 +275,9 @@
     },
     {
       "id": "MPS-DIRECT-015",
-      "topics": ["Academics"],
+      "topics": [
+        "Academics"
+      ],
       "title": "Holt McDougal Online",
       "description": "Online curriculum materials for science, social studies, and world languages.",
       "url": "https://my.hrw.com/",
@@ -267,7 +295,9 @@
     },
     {
       "id": "MPS-DIRECT-016",
-      "topics": ["Academics"],
+      "topics": [
+        "Academics"
+      ],
       "title": "MPS Writing Assessment",
       "description": "District writing assessment resource; may require sign-in.",
       "url": "https://sites.google.com/mpsomaha.org/mpswriting/home",
@@ -284,7 +314,11 @@
     },
     {
       "id": "MPS-ADD-020",
-      "topics": ["Staff", "Departments", "Policies & Forms"],
+      "topics": [
+        "Staff",
+        "Departments",
+        "Policies & Forms"
+      ],
       "title": "Human Resources Documents",
       "description": "Official MPS source page containing related resources; individual child destinations are not all mapped.",
       "url": "https://www.mpsomaha.org/departments/human-resources/documents",
@@ -301,7 +335,10 @@
     },
     {
       "id": "HR-001",
-      "topics": ["Staff", "Health & Wellness"],
+      "topics": [
+        "Staff",
+        "Health & Wellness"
+      ],
       "title": "Employee Benefits",
       "description": "Employee benefits page linking to benefits resources, premiums, benefits guide, and related topics.",
       "url": "https://www.mpsomaha.org/departments/human-resources/benefits",
@@ -333,7 +370,9 @@
     },
     {
       "id": "MPS-DIRECT-017",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "Employee Payroll Schedule 2026-27",
       "description": "Current payroll schedule PDF.",
       "url": "https://drive.google.com/file/d/1YKLzx05QbdQCtZj9agwHZ2FsZS0Fcv6r/view?usp=sharing",
@@ -353,7 +392,10 @@
     },
     {
       "id": "MPS-DIRECT-024",
-      "topics": ["Staff", "Policies & Forms"],
+      "topics": [
+        "Staff",
+        "Policies & Forms"
+      ],
       "title": "HR Forms Filtered Resource Listing",
       "description": "Filtered HR resource listing containing the FMLA return-to-work form; direct document link needs confirmation.",
       "url": "https://www.mpsomaha.org/human-resources/resource-browser?combine=&field_documents_forms_type_target_id=65&field_form_employee_type_target_id=All&sort_bef_combine=title_ASC",
@@ -372,7 +414,10 @@
     },
     {
       "id": "MPS-ADD-065",
-      "topics": ["Staff", "Departments"],
+      "topics": [
+        "Staff",
+        "Departments"
+      ],
       "title": "Human Resources Department",
       "description": "Official MPS source page containing related resources; individual child destinations are not all mapped.",
       "url": "https://www.mpsomaha.org/departments/human-resources",
@@ -389,7 +434,11 @@
     },
     {
       "id": "HR-002",
-      "topics": ["Staff", "Departments", "Policies & Forms"],
+      "topics": [
+        "Staff",
+        "Departments",
+        "Policies & Forms"
+      ],
       "title": "HR Resource Browser",
       "description": "Searchable Human Resources library with benefits, compensation, documents, web portals, and links; supports keyword/category/employee-type filtering.",
       "url": "https://www.mpsomaha.org/human-resources/resource-browser",
@@ -423,7 +472,10 @@
     },
     {
       "id": "MPS-DIRECT-020",
-      "topics": ["Staff", "Policies & Forms"],
+      "topics": [
+        "Staff",
+        "Policies & Forms"
+      ],
       "title": "Resignation Notification Incentive Form 2026-27",
       "description": "RNI form PDF.",
       "url": "https://drive.google.com/file/d/1eCK8OmKDjEhHspki0ZiwkqZFTvqqrrL0/view?usp=drive_link",
@@ -444,7 +496,10 @@
     },
     {
       "id": "MPS-DIRECT-021",
-      "topics": ["Staff", "Policies & Forms"],
+      "topics": [
+        "Staff",
+        "Policies & Forms"
+      ],
       "title": "Employee Separation Notice Form",
       "description": "Employee separation notice PDF.",
       "url": "https://drive.google.com/file/d/1z1imPGYBYgwV9ClUeoROrWJq35yKZj9T/view?usp=sharing",
@@ -463,7 +518,10 @@
     },
     {
       "id": "MPS-DIRECT-018",
-      "topics": ["Staff", "Academics"],
+      "topics": [
+        "Staff",
+        "Academics"
+      ],
       "title": "Graduate Course Approval Instructions",
       "description": "Graduate-level course approval instructions.",
       "url": "https://docs.google.com/document/d/1bKGm3Yhrn9HEBUasmos3cwfxBXVt5jz5jhUTWW6ta-g/preview",
@@ -482,7 +540,10 @@
     },
     {
       "id": "MPS-DIRECT-019",
-      "topics": ["Staff", "Academics"],
+      "topics": [
+        "Staff",
+        "Academics"
+      ],
       "title": "UNO Co-Teaching Scholarship Information 2026-27",
       "description": "Scholarship information PDF.",
       "url": "https://drive.google.com/file/d/1k9RJg3y7NFGw_0lEdx0UKiszGoLLLGkI/view?usp=drive_link",
@@ -504,7 +565,10 @@
     },
     {
       "id": "MPS-ADD-029",
-      "topics": ["Staff", "Academics"],
+      "topics": [
+        "Staff",
+        "Academics"
+      ],
       "title": "Hourly Staff Professional Learning Resources",
       "description": "Official MPS source page containing related resources; individual child destinations are not all mapped.",
       "url": "https://www.mpsomaha.org/departments/leadership-and-learning/hourly-staff-professional-learning-resources",
@@ -523,7 +587,10 @@
     },
     {
       "id": "MPS-ADD-062",
-      "topics": ["Academics", "Departments"],
+      "topics": [
+        "Academics",
+        "Departments"
+      ],
       "title": "Library Services",
       "description": "Official MPS source page containing related resources; individual child destinations are not all mapped.",
       "url": "https://www.mpsomaha.org/departments/library-services",
@@ -540,7 +607,9 @@
     },
     {
       "id": "TECH-002",
-      "topics": ["Departments"],
+      "topics": [
+        "Departments"
+      ],
       "title": "Technology Department",
       "description": "Technology department page with technology contacts and access to MPS Tech Resources.",
       "url": "https://www.mpsomaha.org/departments/technology",
@@ -591,7 +660,9 @@
     },
     {
       "id": "POL-002",
-      "topics": ["Policies & Forms"],
+      "topics": [
+        "Policies & Forms"
+      ],
       "title": "7000 Technology Policies",
       "description": "Technology policy collection including acceptable use, account lifecycle, web/social media, cybersecurity, and records retention.",
       "url": "https://www.mpsomaha.org/board/policies/7000-technology",
@@ -627,7 +698,11 @@
     },
     {
       "id": "STU-001",
-      "topics": ["Students", "Enrollment", "Families"],
+      "topics": [
+        "Students",
+        "Enrollment",
+        "Families"
+      ],
       "title": "Enrollment Portal",
       "description": "Enrollment portal includes required documents, new-family enrollment, annual updates, transfers, FAQs, and enrollment contact information.",
       "url": "https://www.mpsomaha.org/departments/student-services/welcome-millard-enrollment-portal",
@@ -661,7 +736,10 @@
     },
     {
       "id": "ATH-HUB-001",
-      "topics": ["Activities & Athletics", "Departments"],
+      "topics": [
+        "Activities & Athletics",
+        "Departments"
+      ],
       "title": "Activities, Athletics and Facility Use",
       "description": "Official MPS source page containing related resources; individual child destinations are not all mapped.",
       "url": "https://www.mpsomaha.org/departments/activities-athletics-and-facility-use",
@@ -719,7 +797,9 @@
     },
     {
       "id": "MPS-ADD-067",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "KMS Staff Links",
       "description": "Official MPS source page containing related resources; individual child destinations are not all mapped.",
       "url": "https://kms.mpsomaha.org/staff-links",
@@ -735,7 +815,10 @@
     },
     {
       "id": "FOOD-001",
-      "topics": ["Students", "Families"],
+      "topics": [
+        "Students",
+        "Families"
+      ],
       "title": "Food Services",
       "description": "Food Services page provides menus, My School Bucks, and free/reduced meal application information.",
       "url": "https://www.mpsomaha.org/departments/food-services",
@@ -768,7 +851,9 @@
     },
     {
       "id": "POL-001",
-      "topics": ["Policies & Forms"],
+      "topics": [
+        "Policies & Forms"
+      ],
       "title": "Board Policies",
       "description": "Official website collection of Board policies organized into major series including HR, Student Services, Curriculum, and Technology.",
       "url": "https://www.mpsomaha.org/board/policies",
@@ -800,7 +885,11 @@
     },
     {
       "id": "CAL-001",
-      "topics": ["District Information", "Families", "Students"],
+      "topics": [
+        "District Information",
+        "Families",
+        "Students"
+      ],
       "title": "District Calendars & Hours",
       "description": "MPS homepage provides school hours and links to current and future district calendars.",
       "url": "https://www.mpsomaha.org/",
@@ -839,7 +928,10 @@
     },
     {
       "id": "CAL-002",
-      "topics": ["District Information", "Staff"],
+      "topics": [
+        "District Information",
+        "Staff"
+      ],
       "title": "Administrative Calendar 2026-2027",
       "description": "Administrative calendar page provides the 2026-2027 administrative calendar.",
       "url": "https://www.mpsomaha.org/administrative-calendar-4",
@@ -872,7 +964,10 @@
     },
     {
       "id": "MPS-TREE-001",
-      "topics": ["Students", "Policies & Forms"],
+      "topics": [
+        "Students",
+        "Policies & Forms"
+      ],
       "title": "Student Code of Conduct and School Handbooks",
       "description": "Student code of conduct and school handbooks.",
       "url": "https://www.mpsomaha.org/departments/student-services/student-code-conduct-and-school-handbooks",
@@ -890,7 +985,9 @@
     },
     {
       "id": "MPS-TREE-002",
-      "topics": ["Students"],
+      "topics": [
+        "Students"
+      ],
       "title": "Student Supports",
       "description": "Student support services from the Student Services department.",
       "url": "https://www.mpsomaha.org/departments/student-services/student-supports",
@@ -908,7 +1005,10 @@
     },
     {
       "id": "MPS-TREE-003",
-      "topics": ["Students", "Families"],
+      "topics": [
+        "Students",
+        "Families"
+      ],
       "title": "Transportation",
       "description": "District transportation department information.",
       "url": "https://www.mpsomaha.org/departments/transportation",
@@ -926,7 +1026,10 @@
     },
     {
       "id": "MPS-TREE-004",
-      "topics": ["Staff", "Academics"],
+      "topics": [
+        "Staff",
+        "Academics"
+      ],
       "title": "Required Training",
       "description": "Required staff training from Leadership and Learning.",
       "url": "https://www.mpsomaha.org/departments/leadership-and-learning/required-training",
@@ -944,7 +1047,10 @@
     },
     {
       "id": "MPS-TREE-005",
-      "topics": ["Academics", "Departments"],
+      "topics": [
+        "Academics",
+        "Departments"
+      ],
       "title": "MPS Library Services (Google Site)",
       "description": "MPS Library Services site.",
       "url": "https://sites.google.com/mpsomaha.org/library-services",
@@ -961,7 +1067,11 @@
     },
     {
       "id": "MPS-TREE-006",
-      "topics": ["District Information", "Families", "Students"],
+      "topics": [
+        "District Information",
+        "Families",
+        "Students"
+      ],
       "title": "School Hours",
       "description": "District school start and end times.",
       "url": "https://www.mpsomaha.org/about/school-hours",
@@ -979,7 +1089,9 @@
     },
     {
       "id": "TECH-001",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "Help Desk - Staff Technology",
       "description": "Staff technology support entry point; district staff are directed to enter a Helpdesk ticket for technical support.",
       "url": "https://www.mpsomaha.org/departments/technology",
@@ -1006,7 +1118,9 @@
     },
     {
       "id": "HR-003",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "Employee Access Center",
       "description": "Staff Links describes Employee Access Center as employee access to personal information.",
       "url": "https://www.mpsomaha.org/staff-links",
@@ -1030,7 +1144,9 @@
     },
     {
       "id": "FIN-001",
-      "topics": ["Staff"],
+      "topics": [
+        "Staff"
+      ],
       "title": "eFinance",
       "description": "Staff Links provides eFinance access for district finance functions.",
       "url": "https://www.mpsomaha.org/staff-links",
@@ -1054,7 +1170,10 @@
     },
     {
       "id": "CURR-001",
-      "topics": ["Academics", "Staff"],
+      "topics": [
+        "Academics",
+        "Staff"
+      ],
       "title": "Elementary Math Resource Site",
       "description": "Staff Links identifies an elementary math resource site for teachers using the math curriculum.",
       "url": "https://www.mpsomaha.org/staff-links",
@@ -1078,7 +1197,10 @@
     },
     {
       "id": "CURR-002",
-      "topics": ["Academics", "Staff"],
+      "topics": [
+        "Academics",
+        "Staff"
+      ],
       "title": "Holt McDougal Online",
       "description": "Staff Links identifies Holt McDougal Online for Science, Social Studies, and World Language curriculum access.",
       "url": "https://www.mpsomaha.org/staff-links",
@@ -1103,7 +1225,10 @@
     },
     {
       "id": "LIB-001",
-      "topics": ["Academics", "Departments"],
+      "topics": [
+        "Academics",
+        "Departments"
+      ],
       "title": "Library Services",
       "description": "Staff Links points to information about the Library Services Department and services provided.",
       "url": "https://www.mpsomaha.org/staff-links",
@@ -1127,7 +1252,11 @@
     },
     {
       "id": "ATH-001",
-      "topics": ["Activities & Athletics", "Health & Wellness", "Policies & Forms"],
+      "topics": [
+        "Activities & Athletics",
+        "Health & Wellness",
+        "Policies & Forms"
+      ],
       "title": "Athletic Pre-Participation Clearance Form 2026-27",
       "description": "District Activities/Athletics page lists the current athletic pre-participation clearance form (sports physical).",
       "url": "https://www.mpsomaha.org/departments/activities-athletics-and-facility-use",
@@ -1157,7 +1286,10 @@
     },
     {
       "id": "ATH-002",
-      "topics": ["Activities & Athletics", "Policies & Forms"],
+      "topics": [
+        "Activities & Athletics",
+        "Policies & Forms"
+      ],
       "title": "Middle School Transportation Forms",
       "description": "Activities/Athletics page provides middle-school transportation guidelines and an all-transportation form.",
       "url": "https://www.mpsomaha.org/departments/activities-athletics-and-facility-use",
@@ -1183,7 +1315,10 @@
     },
     {
       "id": "ATH-003",
-      "topics": ["Activities & Athletics", "Policies & Forms"],
+      "topics": [
+        "Activities & Athletics",
+        "Policies & Forms"
+      ],
       "title": "High School Transportation Forms",
       "description": "Activities/Athletics page provides high-school transportation guidelines and an all-transportation form.",
       "url": "https://www.mpsomaha.org/departments/activities-athletics-and-facility-use",
@@ -1209,7 +1344,12 @@
     },
     {
       "id": "STU-002",
-      "topics": ["Students", "Enrollment", "Families", "Policies & Forms"],
+      "topics": [
+        "Students",
+        "Enrollment",
+        "Families",
+        "Policies & Forms"
+      ],
       "title": "Within-District Transfer",
       "description": "Enrollment portal provides the within-district transfer application information and form.",
       "url": "https://www.mpsomaha.org/departments/student-services/welcome-millard-enrollment-portal",
@@ -1233,7 +1373,11 @@
     },
     {
       "id": "FOOD-002",
-      "topics": ["Students", "Families", "Policies & Forms"],
+      "topics": [
+        "Students",
+        "Families",
+        "Policies & Forms"
+      ],
       "title": "Free & Reduced Meal Applications",
       "description": "Food Services page provides free/reduced meal application information and multilingual application links.",
       "url": "https://www.mpsomaha.org/departments/food-services",
@@ -1254,6 +1398,904 @@
       "scope": "District",
       "category": "Student Services",
       "subcategory": "Meal Assistance"
+    },
+    {
+      "id": "CAND-A1E55F6A88A29C632326C70CC4C9A3895115AB5E92CF79F64B4C23C8CA6F5A74",
+      "title": "3817: Transportation - Students - Discipline | Millard Public Schools",
+      "description": "The student code of conduct shall extend to the District’s transportation services.",
+      "url": "https://www.mpsomaha.org/board/policies/3817-transportation-students-discipline",
+      "keywords": [
+        "transportation",
+        "students",
+        "discipline",
+        "construction",
+        "program",
+        "services",
+        "procedures",
+        "of",
+        "student",
+        "activity",
+        "limitations",
+        "management"
+      ],
+      "staff_intent": "",
+      "source": "MPS_Parsed_Content_2026-10-01",
+      "source_type": "district_website",
+      "link_type": "direct_destination",
+      "access_note": "Access requirements were not independently verified.",
+      "access_uncertain": true,
+      "resource_type": "Policy",
+      "topics": [
+        "Students",
+        "Policies & Forms"
+      ],
+      "information_tree_paths": [
+        "Students & Student Services > Attendance & Conduct > Student conduct",
+        "Policies, Forms & Compliance > Policies > Board policies"
+      ],
+      "source_provenance": {
+        "title": "3817: Transportation - Students - Discipline | Millard Public Schools",
+        "source_url": "https://www.mpsomaha.org/board/policies/3817-transportation-students-discipline",
+        "source_partition": "www",
+        "document_type": "md",
+        "local_document_path": "contexts/www/md/board__policies__3817-transportation-students-discipline-c3356437.md"
+      },
+      "metadata_provenance": {
+        "description": {
+          "status": "source_supported_extract",
+          "source_path": "contexts/www/md/board__policies__3817-transportation-students-discipline-c3356437.md",
+          "method": "first suitable complete source sentence"
+        },
+        "description_draft": {
+          "status": "not_available",
+          "source_fields": [],
+          "requires_human_review": false
+        },
+        "keywords": {
+          "status": "inferred_suggestion",
+          "source_fields": [
+            "title",
+            "parsed_document_text"
+          ],
+          "method": "deterministic title-first terms and document frequency"
+        },
+        "staff_intent": {
+          "status": "not_applicable",
+          "source_path": ""
+        },
+        "resource_type": {
+          "status": "inferred_suggestion",
+          "basis": "title_or_linked_from_board_policy"
+        },
+        "source_type": {
+          "status": "inferred_suggestion",
+          "basis": "source_url_host"
+        },
+        "link_type": {
+          "status": "saved_review_decision",
+          "reviewer_basis": "inferred from the policy page URL"
+        }
+      },
+      "review_metadata": {
+        "review_status": "approved",
+        "preparation_status": "ready",
+        "preparation_flags": [
+          "access_unverified"
+        ],
+        "candidate_id": "CAND-A1E55F6A88A29C632326C70CC4C9A3895115AB5E92CF79F64B4C23C8CA6F5A74",
+        "saved_decision": {
+          "status": "approved",
+          "candidate_id": "CAND-A1E55F6A88A29C632326C70CC4C9A3895115AB5E92CF79F64B4C23C8CA6F5A74",
+          "source_provenance": {
+            "title": "3817: Transportation - Students - Discipline | Millard Public Schools",
+            "source_url": "https://www.mpsomaha.org/board/policies/3817-transportation-students-discipline",
+            "source_partition": "www",
+            "document_type": "md",
+            "local_document_path": "contexts/www/md/board__policies__3817-transportation-students-discipline-c3356437.md"
+          },
+          "topics": [
+            "Students",
+            "Policies & Forms"
+          ],
+          "tree_paths": [
+            "Students & Student Services > Attendance & Conduct > Student conduct",
+            "Policies, Forms & Compliance > Policies > Board policies"
+          ],
+          "updated_at_utc": "2026-12-06T04:40:01+00:00",
+          "tree_mapping_status": "mapped",
+          "link_type": "direct destination",
+          "link_type_source": "inferred from the policy page URL",
+          "access_note": "Access requirements were not independently verified.",
+          "access_uncertain": true,
+          "outdated_warning": false,
+          "distinct_resource_confirmed": false
+        }
+      },
+      "link_verification": {
+        "final_url": "https://www.mpsomaha.org/board/policies/3817-transportation-students-discipline",
+        "verification_state": "access_restricted",
+        "http_status": 403,
+        "content_type": "text/html",
+        "destination_reachable": false,
+        "authentication_or_sharing_may_be_required": true,
+        "response_kind": "error_page",
+        "verification_timestamp": "2026-12-06T06:18:04+00:00",
+        "resource_identity_verified": false,
+        "diagnostic_code": ""
+      },
+      "verification_warnings": [
+        "access_unverified",
+        "resource_identity_not_verified",
+        "url_verification_access_restricted"
+      ]
+    },
+    {
+      "id": "CAND-1E7774608508A5C4D2F5EFA93BB25FC78D4A111497F419567330EBEA5762B2D3",
+      "title": "1st grade Core Knowledge Parent Handbook-1st grade.docx",
+      "description": "Skills of Writing Capitalization: The student will capitalize… first words of sentences.",
+      "url": "https://docs.google.com/document/d/182M4X7u84S7RCnj3RMlMOHTnfuW3-Csg/view",
+      "keywords": [
+        "1st",
+        "grade",
+        "core",
+        "knowledge",
+        "parent",
+        "handbook-1st",
+        "docx",
+        "of",
+        "to",
+        "in",
+        "read",
+        "as"
+      ],
+      "staff_intent": "",
+      "source": "MPS_Parsed_Content_2026-10-01",
+      "source_type": "linked_external_document",
+      "link_type": "direct_destination",
+      "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+      "access_uncertain": true,
+      "resource_type": "Handbook",
+      "topics": [
+        "Families",
+        "Policies & Forms"
+      ],
+      "information_tree_paths": [
+        "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+      ],
+      "source_provenance": {
+        "title": "1st grade Core Knowledge Parent Handbook-1st grade.docx",
+        "source_url": "https://docs.google.com/document/d/182M4X7u84S7RCnj3RMlMOHTnfuW3-Csg/view",
+        "source_partition": "cather",
+        "document_type": "md_drive",
+        "local_document_path": "contexts/cather/md_drive/182M4X7u84S7RCnj3RMlMOHTnfuW3-Csg.md"
+      },
+      "metadata_provenance": {
+        "description": {
+          "status": "source_supported_extract",
+          "source_path": "contexts/cather/md_drive/182M4X7u84S7RCnj3RMlMOHTnfuW3-Csg.md",
+          "method": "first suitable complete source sentence"
+        },
+        "description_draft": {
+          "status": "not_available",
+          "source_fields": [],
+          "requires_human_review": false
+        },
+        "keywords": {
+          "status": "inferred_suggestion",
+          "source_fields": [
+            "title",
+            "parsed_document_text"
+          ],
+          "method": "deterministic title-first terms and document frequency"
+        },
+        "staff_intent": {
+          "status": "not_applicable",
+          "source_path": ""
+        },
+        "resource_type": {
+          "status": "inferred_suggestion",
+          "basis": "resource_title"
+        },
+        "source_type": {
+          "status": "inferred_suggestion",
+          "basis": "source_url_host_and_document_type"
+        },
+        "link_type": {
+          "status": "saved_review_decision",
+          "reviewer_basis": "inferred from the source document URL/type"
+        }
+      },
+      "review_metadata": {
+        "review_status": "approved",
+        "preparation_status": "ready",
+        "preparation_flags": [
+          "access_unverified"
+        ],
+        "candidate_id": "CAND-1E7774608508A5C4D2F5EFA93BB25FC78D4A111497F419567330EBEA5762B2D3",
+        "saved_decision": {
+          "status": "approved",
+          "candidate_id": "CAND-1E7774608508A5C4D2F5EFA93BB25FC78D4A111497F419567330EBEA5762B2D3",
+          "source_provenance": {
+            "title": "1st grade Core Knowledge Parent Handbook-1st grade.docx",
+            "source_url": "https://docs.google.com/document/d/182M4X7u84S7RCnj3RMlMOHTnfuW3-Csg/view",
+            "source_partition": "cather",
+            "document_type": "md_drive",
+            "local_document_path": "contexts/cather/md_drive/182M4X7u84S7RCnj3RMlMOHTnfuW3-Csg.md"
+          },
+          "topics": [
+            "Families",
+            "Policies & Forms"
+          ],
+          "tree_paths": [
+            "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+          ],
+          "updated_at_utc": "2026-12-06T04:46:45+00:00",
+          "tree_mapping_status": "mapped",
+          "link_type": "direct destination",
+          "link_type_source": "inferred from the source document URL/type",
+          "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+          "access_uncertain": true,
+          "outdated_warning": false,
+          "distinct_resource_confirmed": false
+        }
+      },
+      "link_verification": {
+        "final_url": "https://docs.google.com/document/d/182M4X7u84S7RCnj3RMlMOHTnfuW3-Csg/view",
+        "verification_state": "inconclusive",
+        "http_status": 200,
+        "content_type": "text/html",
+        "destination_reachable": true,
+        "authentication_or_sharing_may_be_required": null,
+        "response_kind": "unknown",
+        "verification_timestamp": "2026-12-06T06:18:07+00:00",
+        "resource_identity_verified": false,
+        "diagnostic_code": "google_viewer_content_not_verified"
+      },
+      "verification_warnings": [
+        "access_unverified",
+        "resource_identity_not_verified",
+        "url_verification_inconclusive"
+      ]
+    },
+    {
+      "id": "CAND-3FC23588273B5CABA3314296B1AEDA1BA477CBC7FF0218469DF6BB4E796FE930",
+      "title": "Core Knowledge Parent Handbook- 5th Grade",
+      "description": "Composition and Grammar Yearly Objectives Skills of Writing Parts of Speech Nouns: The student will… explain the concept prefix.",
+      "url": "https://docs.google.com/document/d/15VyJO3PEF7Ca8h2sedQUy664tczuYFXWRo7SV0CpWcY/view",
+      "keywords": [
+        "core",
+        "knowledge",
+        "parent",
+        "handbook-",
+        "5th",
+        "grade",
+        "of",
+        "to",
+        "in",
+        "or",
+        "as",
+        "by"
+      ],
+      "staff_intent": "",
+      "source": "MPS_Parsed_Content_2026-10-01",
+      "source_type": "linked_external_document",
+      "link_type": "direct_destination",
+      "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+      "access_uncertain": true,
+      "resource_type": "Handbook",
+      "topics": [
+        "Families",
+        "Policies & Forms"
+      ],
+      "information_tree_paths": [
+        "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+      ],
+      "source_provenance": {
+        "title": "Core Knowledge Parent Handbook- 5th Grade",
+        "source_url": "https://docs.google.com/document/d/15VyJO3PEF7Ca8h2sedQUy664tczuYFXWRo7SV0CpWcY/view",
+        "source_partition": "cather",
+        "document_type": "md_drive",
+        "local_document_path": "contexts/cather/md_drive/15VyJO3PEF7Ca8h2sedQUy664tczuYFXWRo7SV0CpWcY.md"
+      },
+      "metadata_provenance": {
+        "description": {
+          "status": "source_supported_extract",
+          "source_path": "contexts/cather/md_drive/15VyJO3PEF7Ca8h2sedQUy664tczuYFXWRo7SV0CpWcY.md",
+          "method": "first suitable complete source sentence"
+        },
+        "description_draft": {
+          "status": "not_available",
+          "source_fields": [],
+          "requires_human_review": false
+        },
+        "keywords": {
+          "status": "inferred_suggestion",
+          "source_fields": [
+            "title",
+            "parsed_document_text"
+          ],
+          "method": "deterministic title-first terms and document frequency"
+        },
+        "staff_intent": {
+          "status": "not_applicable",
+          "source_path": ""
+        },
+        "resource_type": {
+          "status": "inferred_suggestion",
+          "basis": "resource_title"
+        },
+        "source_type": {
+          "status": "inferred_suggestion",
+          "basis": "source_url_host_and_document_type"
+        },
+        "link_type": {
+          "status": "saved_review_decision",
+          "reviewer_basis": "inferred from the source document URL/type"
+        }
+      },
+      "review_metadata": {
+        "review_status": "approved",
+        "preparation_status": "ready",
+        "preparation_flags": [
+          "access_unverified"
+        ],
+        "candidate_id": "CAND-3FC23588273B5CABA3314296B1AEDA1BA477CBC7FF0218469DF6BB4E796FE930",
+        "saved_decision": {
+          "status": "approved",
+          "candidate_id": "CAND-3FC23588273B5CABA3314296B1AEDA1BA477CBC7FF0218469DF6BB4E796FE930",
+          "source_provenance": {
+            "title": "Core Knowledge Parent Handbook- 5th Grade",
+            "source_url": "https://docs.google.com/document/d/15VyJO3PEF7Ca8h2sedQUy664tczuYFXWRo7SV0CpWcY/view",
+            "source_partition": "cather",
+            "document_type": "md_drive",
+            "local_document_path": "contexts/cather/md_drive/15VyJO3PEF7Ca8h2sedQUy664tczuYFXWRo7SV0CpWcY.md"
+          },
+          "topics": [
+            "Families",
+            "Policies & Forms"
+          ],
+          "tree_paths": [
+            "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+          ],
+          "updated_at_utc": "2026-12-06T04:49:39+00:00",
+          "tree_mapping_status": "mapped",
+          "link_type": "direct destination",
+          "link_type_source": "inferred from the source document URL/type",
+          "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+          "access_uncertain": true,
+          "outdated_warning": false,
+          "distinct_resource_confirmed": false
+        }
+      },
+      "link_verification": {
+        "final_url": "https://docs.google.com/document/d/15VyJO3PEF7Ca8h2sedQUy664tczuYFXWRo7SV0CpWcY/view",
+        "verification_state": "inconclusive",
+        "http_status": 200,
+        "content_type": "text/html",
+        "destination_reachable": true,
+        "authentication_or_sharing_may_be_required": null,
+        "response_kind": "unknown",
+        "verification_timestamp": "2026-12-06T06:18:09+00:00",
+        "resource_identity_verified": false,
+        "diagnostic_code": "google_viewer_content_not_verified"
+      },
+      "verification_warnings": [
+        "access_unverified",
+        "resource_identity_not_verified",
+        "url_verification_inconclusive"
+      ]
+    },
+    {
+      "id": "CAND-5A8EB6C289D42C3FC657BAED992EF8538BA1D90E5A2E23FBD5AA4403E3C5CF26",
+      "title": "Core Knowledge Parent Handbook- 2nd Grade",
+      "description": "Skills of Writing Capitalization: The student will capitalize… abbreviations.",
+      "url": "https://docs.google.com/document/d/1ORgsTiZ0Uk5XxoVwVWRhMkd2eweTOm8CUEc_GmjKtII/view",
+      "keywords": [
+        "core",
+        "knowledge",
+        "parent",
+        "handbook-",
+        "2nd",
+        "grade",
+        "of",
+        "to",
+        "in",
+        "explain",
+        "as",
+        "student"
+      ],
+      "staff_intent": "",
+      "source": "MPS_Parsed_Content_2026-10-01",
+      "source_type": "linked_external_document",
+      "link_type": "direct_destination",
+      "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+      "access_uncertain": true,
+      "resource_type": "Handbook",
+      "topics": [
+        "Families",
+        "Policies & Forms"
+      ],
+      "information_tree_paths": [
+        "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+      ],
+      "source_provenance": {
+        "title": "Core Knowledge Parent Handbook- 2nd Grade",
+        "source_url": "https://docs.google.com/document/d/1ORgsTiZ0Uk5XxoVwVWRhMkd2eweTOm8CUEc_GmjKtII/view",
+        "source_partition": "cather",
+        "document_type": "md_drive",
+        "local_document_path": "contexts/cather/md_drive/1ORgsTiZ0Uk5XxoVwVWRhMkd2eweTOm8CUEc_GmjKtII.md"
+      },
+      "metadata_provenance": {
+        "description": {
+          "status": "source_supported_extract",
+          "source_path": "contexts/cather/md_drive/1ORgsTiZ0Uk5XxoVwVWRhMkd2eweTOm8CUEc_GmjKtII.md",
+          "method": "first suitable complete source sentence"
+        },
+        "description_draft": {
+          "status": "not_available",
+          "source_fields": [],
+          "requires_human_review": false
+        },
+        "keywords": {
+          "status": "inferred_suggestion",
+          "source_fields": [
+            "title",
+            "parsed_document_text"
+          ],
+          "method": "deterministic title-first terms and document frequency"
+        },
+        "staff_intent": {
+          "status": "not_applicable",
+          "source_path": ""
+        },
+        "resource_type": {
+          "status": "inferred_suggestion",
+          "basis": "resource_title"
+        },
+        "source_type": {
+          "status": "inferred_suggestion",
+          "basis": "source_url_host_and_document_type"
+        },
+        "link_type": {
+          "status": "saved_review_decision",
+          "reviewer_basis": "inferred from the source document URL/type"
+        }
+      },
+      "review_metadata": {
+        "review_status": "approved",
+        "preparation_status": "ready",
+        "preparation_flags": [
+          "access_unverified"
+        ],
+        "candidate_id": "CAND-5A8EB6C289D42C3FC657BAED992EF8538BA1D90E5A2E23FBD5AA4403E3C5CF26",
+        "saved_decision": {
+          "status": "approved",
+          "candidate_id": "CAND-5A8EB6C289D42C3FC657BAED992EF8538BA1D90E5A2E23FBD5AA4403E3C5CF26",
+          "source_provenance": {
+            "title": "Core Knowledge Parent Handbook- 2nd Grade",
+            "source_url": "https://docs.google.com/document/d/1ORgsTiZ0Uk5XxoVwVWRhMkd2eweTOm8CUEc_GmjKtII/view",
+            "source_partition": "cather",
+            "document_type": "md_drive",
+            "local_document_path": "contexts/cather/md_drive/1ORgsTiZ0Uk5XxoVwVWRhMkd2eweTOm8CUEc_GmjKtII.md"
+          },
+          "topics": [
+            "Families",
+            "Policies & Forms"
+          ],
+          "tree_paths": [
+            "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+          ],
+          "updated_at_utc": "2026-12-06T04:49:53+00:00",
+          "tree_mapping_status": "mapped",
+          "link_type": "direct destination",
+          "link_type_source": "inferred from the source document URL/type",
+          "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+          "access_uncertain": true,
+          "outdated_warning": false,
+          "distinct_resource_confirmed": false
+        }
+      },
+      "link_verification": {
+        "final_url": "https://docs.google.com/document/d/1ORgsTiZ0Uk5XxoVwVWRhMkd2eweTOm8CUEc_GmjKtII/view",
+        "verification_state": "inconclusive",
+        "http_status": 200,
+        "content_type": "text/html",
+        "destination_reachable": true,
+        "authentication_or_sharing_may_be_required": null,
+        "response_kind": "unknown",
+        "verification_timestamp": "2026-12-06T06:18:10+00:00",
+        "resource_identity_verified": false,
+        "diagnostic_code": "google_viewer_content_not_verified"
+      },
+      "verification_warnings": [
+        "access_unverified",
+        "resource_identity_not_verified",
+        "url_verification_inconclusive"
+      ]
+    },
+    {
+      "id": "CAND-ACDCE67662F1C1A33C5E663D90903201C5227B3949229A339E853B4CBBB73C9D",
+      "title": "Core Knowledge Parent Handbook- 4th Grade",
+      "description": "Reading Know and apply phonics and word analysis skills in decoding and encoding (spelling) words.",
+      "url": "https://docs.google.com/document/d/1tdgqqRd7-0cuQ8qtjOhVIMKnQmPMYWNzb1nap06CzEA/view",
+      "keywords": [
+        "core",
+        "knowledge",
+        "parent",
+        "handbook-",
+        "4th",
+        "grade",
+        "of",
+        "to",
+        "in",
+        "or",
+        "use",
+        "words"
+      ],
+      "staff_intent": "",
+      "source": "MPS_Parsed_Content_2026-10-01",
+      "source_type": "linked_external_document",
+      "link_type": "direct_destination",
+      "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+      "access_uncertain": true,
+      "resource_type": "Handbook",
+      "topics": [
+        "Families",
+        "Policies & Forms"
+      ],
+      "information_tree_paths": [
+        "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+      ],
+      "source_provenance": {
+        "title": "Core Knowledge Parent Handbook- 4th Grade",
+        "source_url": "https://docs.google.com/document/d/1tdgqqRd7-0cuQ8qtjOhVIMKnQmPMYWNzb1nap06CzEA/view",
+        "source_partition": "cather",
+        "document_type": "md_drive",
+        "local_document_path": "contexts/cather/md_drive/1tdgqqRd7-0cuQ8qtjOhVIMKnQmPMYWNzb1nap06CzEA.md"
+      },
+      "metadata_provenance": {
+        "description": {
+          "status": "source_supported_extract",
+          "source_path": "contexts/cather/md_drive/1tdgqqRd7-0cuQ8qtjOhVIMKnQmPMYWNzb1nap06CzEA.md",
+          "method": "first suitable complete source sentence"
+        },
+        "description_draft": {
+          "status": "not_available",
+          "source_fields": [],
+          "requires_human_review": false
+        },
+        "keywords": {
+          "status": "inferred_suggestion",
+          "source_fields": [
+            "title",
+            "parsed_document_text"
+          ],
+          "method": "deterministic title-first terms and document frequency"
+        },
+        "staff_intent": {
+          "status": "not_applicable",
+          "source_path": ""
+        },
+        "resource_type": {
+          "status": "inferred_suggestion",
+          "basis": "resource_title"
+        },
+        "source_type": {
+          "status": "inferred_suggestion",
+          "basis": "source_url_host_and_document_type"
+        },
+        "link_type": {
+          "status": "saved_review_decision",
+          "reviewer_basis": "inferred from the source document URL/type"
+        }
+      },
+      "review_metadata": {
+        "review_status": "approved",
+        "preparation_status": "ready",
+        "preparation_flags": [
+          "access_unverified"
+        ],
+        "candidate_id": "CAND-ACDCE67662F1C1A33C5E663D90903201C5227B3949229A339E853B4CBBB73C9D",
+        "saved_decision": {
+          "status": "approved",
+          "candidate_id": "CAND-ACDCE67662F1C1A33C5E663D90903201C5227B3949229A339E853B4CBBB73C9D",
+          "source_provenance": {
+            "title": "Core Knowledge Parent Handbook- 4th Grade",
+            "source_url": "https://docs.google.com/document/d/1tdgqqRd7-0cuQ8qtjOhVIMKnQmPMYWNzb1nap06CzEA/view",
+            "source_partition": "cather",
+            "document_type": "md_drive",
+            "local_document_path": "contexts/cather/md_drive/1tdgqqRd7-0cuQ8qtjOhVIMKnQmPMYWNzb1nap06CzEA.md"
+          },
+          "topics": [
+            "Families",
+            "Policies & Forms"
+          ],
+          "tree_paths": [
+            "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+          ],
+          "updated_at_utc": "2026-12-06T04:51:23+00:00",
+          "tree_mapping_status": "mapped",
+          "link_type": "direct destination",
+          "link_type_source": "inferred from the source document URL/type",
+          "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+          "access_uncertain": true,
+          "outdated_warning": false,
+          "distinct_resource_confirmed": false
+        }
+      },
+      "link_verification": {
+        "final_url": "https://docs.google.com/document/d/1tdgqqRd7-0cuQ8qtjOhVIMKnQmPMYWNzb1nap06CzEA/view",
+        "verification_state": "inconclusive",
+        "http_status": 200,
+        "content_type": "text/html",
+        "destination_reachable": true,
+        "authentication_or_sharing_may_be_required": null,
+        "response_kind": "unknown",
+        "verification_timestamp": "2026-12-06T06:18:12+00:00",
+        "resource_identity_verified": false,
+        "diagnostic_code": "google_viewer_content_not_verified"
+      },
+      "verification_warnings": [
+        "access_unverified",
+        "resource_identity_not_verified",
+        "url_verification_inconclusive"
+      ]
+    },
+    {
+      "id": "CAND-C0ADF01EC4A959B7D3DA71389D1F3ACFF6B1A42000D4C4BA067C27FB5384E5B1",
+      "title": "26.27 RMS Show Choir Handbook (1)",
+      "description": "We teach many more skills aside from just singing and dancing.",
+      "url": "https://drive.google.com/file/d/1Tj0GByq5V-MYbEIYHIFT1riZxjUmtid3/view",
+      "keywords": [
+        "rms",
+        "show",
+        "choir",
+        "handbook",
+        "to",
+        "in",
+        "of",
+        "be",
+        "we",
+        "on",
+        "is",
+        "at"
+      ],
+      "staff_intent": "",
+      "source": "MPS_Parsed_Content_2026-10-01",
+      "source_type": "linked_external_document",
+      "link_type": "direct_destination",
+      "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+      "access_uncertain": true,
+      "resource_type": "Handbook",
+      "topics": [
+        "Activities & Athletics",
+        "Policies & Forms"
+      ],
+      "information_tree_paths": [
+        "Activities & Athletics > Activity Operations > Fine arts activities",
+        "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+      ],
+      "source_provenance": {
+        "title": "26.27 RMS Show Choir Handbook (1)",
+        "source_url": "https://drive.google.com/file/d/1Tj0GByq5V-MYbEIYHIFT1riZxjUmtid3/view",
+        "source_partition": "gsites",
+        "document_type": "md_drive",
+        "local_document_path": "contexts/gsites/md_drive/1Tj0GByq5V-MYbEIYHIFT1riZxjUmtid3.md"
+      },
+      "metadata_provenance": {
+        "description": {
+          "status": "source_supported_extract",
+          "source_path": "contexts/gsites/md_drive/1Tj0GByq5V-MYbEIYHIFT1riZxjUmtid3.md",
+          "method": "first suitable complete source sentence"
+        },
+        "description_draft": {
+          "status": "not_available",
+          "source_fields": [],
+          "requires_human_review": false
+        },
+        "keywords": {
+          "status": "inferred_suggestion",
+          "source_fields": [
+            "title",
+            "parsed_document_text"
+          ],
+          "method": "deterministic title-first terms and document frequency"
+        },
+        "staff_intent": {
+          "status": "not_applicable",
+          "source_path": ""
+        },
+        "resource_type": {
+          "status": "inferred_suggestion",
+          "basis": "resource_title"
+        },
+        "source_type": {
+          "status": "inferred_suggestion",
+          "basis": "source_url_host_and_document_type"
+        },
+        "link_type": {
+          "status": "saved_review_decision",
+          "reviewer_basis": "inferred from the source document URL/type"
+        }
+      },
+      "review_metadata": {
+        "review_status": "approved",
+        "preparation_status": "ready",
+        "preparation_flags": [
+          "access_unverified"
+        ],
+        "candidate_id": "CAND-C0ADF01EC4A959B7D3DA71389D1F3ACFF6B1A42000D4C4BA067C27FB5384E5B1",
+        "saved_decision": {
+          "status": "approved",
+          "candidate_id": "CAND-C0ADF01EC4A959B7D3DA71389D1F3ACFF6B1A42000D4C4BA067C27FB5384E5B1",
+          "source_provenance": {
+            "title": "26.27 RMS Show Choir Handbook (1)",
+            "source_url": "https://drive.google.com/file/d/1Tj0GByq5V-MYbEIYHIFT1riZxjUmtid3/view",
+            "source_partition": "gsites",
+            "document_type": "md_drive",
+            "local_document_path": "contexts/gsites/md_drive/1Tj0GByq5V-MYbEIYHIFT1riZxjUmtid3.md"
+          },
+          "topics": [
+            "Activities & Athletics",
+            "Policies & Forms"
+          ],
+          "tree_paths": [
+            "Activities & Athletics > Activity Operations > Fine arts activities",
+            "Policies, Forms & Compliance > Forms & Documents > Handbooks"
+          ],
+          "updated_at_utc": "2026-12-06T05:18:30+00:00",
+          "tree_mapping_status": "mapped",
+          "link_type": "direct destination",
+          "link_type_source": "inferred from the source document URL/type",
+          "access_note": "Not verified; this Google-hosted item may require sign-in or sharing permission.",
+          "access_uncertain": true,
+          "outdated_warning": false,
+          "distinct_resource_confirmed": false
+        }
+      },
+      "link_verification": {
+        "final_url": "https://drive.google.com/file/d/1Tj0GByq5V-MYbEIYHIFT1riZxjUmtid3/view",
+        "verification_state": "inconclusive",
+        "http_status": 200,
+        "content_type": "text/html",
+        "destination_reachable": true,
+        "authentication_or_sharing_may_be_required": null,
+        "response_kind": "unknown",
+        "verification_timestamp": "2026-12-06T06:18:13+00:00",
+        "resource_identity_verified": false,
+        "diagnostic_code": "google_viewer_content_not_verified"
+      },
+      "verification_warnings": [
+        "access_unverified",
+        "resource_identity_not_verified",
+        "url_verification_inconclusive"
+      ]
+    },
+    {
+      "id": "CAND-FD685C811F833E53078ECA3A837E9C200FE23BD83A177629BA24214326E8A061",
+      "title": "6020.1: School Calendar | Millard Public Schools",
+      "description": "A school calendar for the Millard Public Schools as approved and adopted by the Board of Education will comply with the laws of the State of Nebraska and regulations of the State Department of Education.",
+      "url": "https://www.mpsomaha.org/board/policies/60201-school-calendar",
+      "keywords": [
+        "calendar",
+        "curriculum",
+        "of",
+        "activities",
+        "education",
+        "program",
+        "taught",
+        "assessed",
+        "athletics",
+        "extracurricular",
+        "materials",
+        "written"
+      ],
+      "staff_intent": "",
+      "source": "MPS_Parsed_Content_2026-10-01",
+      "source_type": "district_website",
+      "link_type": "direct_destination",
+      "access_note": "Access requirements were not independently verified.",
+      "access_uncertain": true,
+      "resource_type": "Policy",
+      "topics": [
+        "Policies & Forms"
+      ],
+      "information_tree_paths": [
+        "Policies, Forms & Compliance > Policies > Board policies"
+      ],
+      "source_provenance": {
+        "title": "6020.1: School Calendar | Millard Public Schools",
+        "source_url": "https://www.mpsomaha.org/board/policies/60201-school-calendar",
+        "source_partition": "www",
+        "document_type": "md",
+        "local_document_path": "contexts/www/md/board__policies__60201-school-calendar-41cb99d6.md"
+      },
+      "metadata_provenance": {
+        "description": {
+          "status": "source_supported_extract",
+          "source_path": "contexts/www/md/board__policies__60201-school-calendar-41cb99d6.md",
+          "method": "first suitable complete source sentence"
+        },
+        "description_draft": {
+          "status": "not_available",
+          "source_fields": [],
+          "requires_human_review": false
+        },
+        "keywords": {
+          "status": "inferred_suggestion",
+          "source_fields": [
+            "title",
+            "parsed_document_text"
+          ],
+          "method": "deterministic title-first terms and document frequency"
+        },
+        "staff_intent": {
+          "status": "not_applicable",
+          "source_path": ""
+        },
+        "resource_type": {
+          "status": "inferred_suggestion",
+          "basis": "title_or_linked_from_board_policy"
+        },
+        "source_type": {
+          "status": "inferred_suggestion",
+          "basis": "source_url_host"
+        },
+        "link_type": {
+          "status": "saved_review_decision",
+          "reviewer_basis": "inferred from the policy page URL"
+        }
+      },
+      "review_metadata": {
+        "review_status": "approved",
+        "preparation_status": "ready",
+        "preparation_flags": [
+          "access_unverified"
+        ],
+        "candidate_id": "CAND-FD685C811F833E53078ECA3A837E9C200FE23BD83A177629BA24214326E8A061",
+        "saved_decision": {
+          "status": "approved",
+          "candidate_id": "CAND-FD685C811F833E53078ECA3A837E9C200FE23BD83A177629BA24214326E8A061",
+          "source_provenance": {
+            "title": "6020.1: School Calendar | Millard Public Schools",
+            "source_url": "https://www.mpsomaha.org/board/policies/60201-school-calendar",
+            "source_partition": "www",
+            "document_type": "md",
+            "local_document_path": "contexts/www/md/board__policies__60201-school-calendar-41cb99d6.md"
+          },
+          "topics": [
+            "Policies & Forms"
+          ],
+          "tree_paths": [
+            "Policies, Forms & Compliance > Policies > Board policies"
+          ],
+          "updated_at_utc": "2026-12-06T05:28:34+00:00",
+          "tree_mapping_status": "mapped",
+          "link_type": "direct destination",
+          "link_type_source": "inferred from the policy page URL",
+          "access_note": "Access requirements were not independently verified.",
+          "access_uncertain": true,
+          "outdated_warning": false,
+          "distinct_resource_confirmed": false
+        }
+      },
+      "link_verification": {
+        "final_url": "https://www.mpsomaha.org/board/policies/60201-school-calendar",
+        "verification_state": "access_restricted",
+        "http_status": 403,
+        "content_type": "text/html",
+        "destination_reachable": false,
+        "authentication_or_sharing_may_be_required": true,
+        "response_kind": "error_page",
+        "verification_timestamp": "2026-12-06T06:18:20+00:00",
+        "resource_identity_verified": false,
+        "diagnostic_code": ""
+      },
+      "verification_warnings": [
+        "access_unverified",
+        "resource_identity_not_verified",
+        "url_verification_access_restricted"
+      ]
     }
   ]
 }

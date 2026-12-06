@@ -498,7 +498,9 @@
             },
             {
               "label": "Student conduct",
-              "resource_ids": [],
+              "resource_ids": [
+                "CAND-A1E55F6A88A29C632326C70CC4C9A3895115AB5E92CF79F64B4C23C8CA6F5A74"
+              ],
               "coverage": "needs_source_mapping"
             },
             {
@@ -627,7 +629,9 @@
             },
             {
               "label": "Fine arts activities",
-              "resource_ids": [],
+              "resource_ids": [
+                "CAND-C0ADF01EC4A959B7D3DA71389D1F3ACFF6B1A42000D4C4BA067C27FB5384E5B1"
+              ],
               "coverage": "needs_source_mapping"
             },
             {
@@ -785,7 +789,9 @@
             {
               "label": "Board policies",
               "resource_ids": [
-                "POL-001"
+                "POL-001",
+                "CAND-A1E55F6A88A29C632326C70CC4C9A3895115AB5E92CF79F64B4C23C8CA6F5A74",
+                "CAND-FD685C811F833E53078ECA3A837E9C200FE23BD83A177629BA24214326E8A061"
               ],
               "coverage": "mapped"
             },
@@ -850,7 +856,12 @@
               "label": "Handbooks",
               "resource_ids": [
                 "GEN-001",
-                "MPS-TREE-001"
+                "MPS-TREE-001",
+                "CAND-1E7774608508A5C4D2F5EFA93BB25FC78D4A111497F419567330EBEA5762B2D3",
+                "CAND-3FC23588273B5CABA3314296B1AEDA1BA477CBC7FF0218469DF6BB4E796FE930",
+                "CAND-5A8EB6C289D42C3FC657BAED992EF8538BA1D90E5A2E23FBD5AA4403E3C5CF26",
+                "CAND-ACDCE67662F1C1A33C5E663D90903201C5227B3949229A339E853B4CBBB73C9D",
+                "CAND-C0ADF01EC4A959B7D3DA71389D1F3ACFF6B1A42000D4C4BA067C27FB5384E5B1"
               ],
               "coverage": "mapped"
             },

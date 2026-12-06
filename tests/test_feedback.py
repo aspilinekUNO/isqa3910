@@ -46,11 +46,18 @@ def post(**body):
 
 
 def test_every_information_tree_link_can_be_rated():
-    html = (ROOT / 'frontend' / 'index.html').read_text(encoding='utf-8')
-    links = re.findall(r'<a href="[^"]+"[^>]*>', html)
-    ids = re.findall(r'data-resource-id="([^"]+)"', html)
-    assert links and len(ids) == len(links), 'every sidebar link needs a data-resource-id'
-    for resource_id in ids:
+    import json
+
+    tree = json.loads((ROOT / 'information_tree.json').read_text(encoding='utf-8'))
+    resource_ids = {
+        resource_id
+        for category in tree['categories']
+        for child in category['children']
+        for topic in child['topics']
+        for resource_id in topic.get('resource_ids', [])
+    }
+    assert resource_ids
+    for resource_id in sorted(resource_ids):
         response = post(resource_id=resource_id, access_method='tree')
         assert response.status_code == 201, (resource_id, response.text)
 

@@ -11,6 +11,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const resetFiltersButton = document.getElementById('reset-filters');
   const visitSchoolButton = document.getElementById('visit-school-site');
   const chatWindow = document.getElementById('chat-window');
+  const informationTreeContainer = document.getElementById('information-tree');
   const defaultSchoolName = 'District';
   let schoolOptions = [];
   const loginScreen = document.getElementById('login-screen');
@@ -306,6 +307,181 @@ document.addEventListener('DOMContentLoaded', async () => {
     return form;
   };
 
+  const showTreeFeedback = (link) => {
+    const resourceId = link.dataset.resourceId;
+    const resourceName = link.dataset.resourceTitle || link.textContent.trim();
+    if (!resourceId || !chatWindow) {
+      return;
+    }
+
+    document.querySelector('#tree-feedback-panel')?.remove();
+
+    const panel = document.createElement('div');
+    panel.id = 'tree-feedback-panel';
+    panel.className = 'resource-card';
+
+    const heading = document.createElement('h3');
+    heading.textContent = `How helpful was ${resourceName}?`;
+
+    panel.append(heading, createFeedbackForm({
+      resourceId,
+      accessMethod: 'tree',
+      labelText: 'Rate how easy it was to find this resource:',
+    }));
+
+    chatWindow.appendChild(panel);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+  };
+
+  const renderInformationTree = (data) => {
+    if (!informationTreeContainer) {
+      return;
+    }
+    informationTreeContainer.replaceChildren();
+
+    const resources = data.resources || {};
+    (data.categories || []).forEach((category) => {
+      const group = document.createElement('details');
+      group.className = 'tree-group';
+
+      const categoryLabel = document.createElement('summary');
+      categoryLabel.className = 'tree-label';
+      categoryLabel.textContent = category.label || 'Uncategorized';
+      group.appendChild(categoryLabel);
+
+      const children = document.createElement('ul');
+      children.className = 'tree-list';
+      (category.children || []).forEach((subcategory) => {
+        const subcategoryItem = document.createElement('li');
+        const subcategoryDetails = document.createElement('details');
+        subcategoryDetails.className = 'tree-subcategory';
+
+        const subcategoryLabel = document.createElement('summary');
+        subcategoryLabel.className = 'tree-section';
+        subcategoryLabel.textContent = subcategory.label || 'Other';
+        subcategoryDetails.appendChild(subcategoryLabel);
+
+        const topics = document.createElement('ul');
+        (subcategory.topics || []).forEach((topic) => {
+          const topicItem = document.createElement('li');
+          const resourceIds = (topic.resource_ids || []).filter(
+            (resourceId) => resources[resourceId]
+          );
+          if (!resourceIds.length) {
+            const topicLabel = document.createElement('span');
+            topicLabel.className = 'tree-topic-label';
+            topicLabel.textContent = topic.label || 'Other';
+            const emptyStatus = document.createElement('span');
+            emptyStatus.className = 'tree-empty-status';
+            emptyStatus.textContent = 'No resources mapped';
+            topicItem.append(topicLabel, emptyStatus);
+          } else {
+            const topicDetails = document.createElement('details');
+            topicDetails.className = 'tree-topic';
+            const topicLabel = document.createElement('summary');
+            topicLabel.className = 'tree-topic-label';
+            topicLabel.textContent = topic.label || 'Other';
+            topicDetails.appendChild(topicLabel);
+
+            const resourceList = document.createElement('ul');
+            resourceList.className = 'tree-resource-list';
+            resourceIds.forEach((resourceId) => {
+              const resource = resources[resourceId];
+              const resourceItem = document.createElement('li');
+              resourceItem.className = 'tree-resource';
+
+              const link = document.createElement('a');
+              link.href = resource.url;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.className = 'tree-resource-link';
+              link.dataset.resourceId = resource.id;
+              link.dataset.resourceTitle = resource.title;
+              link.dataset.accessMethod = 'tree';
+              link.textContent = resource.title;
+              link.addEventListener('click', () => showTreeFeedback(link));
+              link.addEventListener('auxclick', (event) => {
+                if (event.button === 1) {
+                  showTreeFeedback(link);
+                }
+              });
+
+              const kind = document.createElement('span');
+              kind.className = 'tree-resource-kind';
+              kind.textContent = resource.link_kind === 'downloadable_document'
+                ? 'Downloadable document'
+                : resource.link_kind === 'hosted_document'
+                  ? 'Hosted document'
+                  : 'Webpage';
+              resourceItem.append(link, kind);
+
+              if (resource.resource_type) {
+                const type = document.createElement('span');
+                type.className = 'tree-resource-type';
+                type.textContent = resource.resource_type;
+                resourceItem.appendChild(type);
+              }
+              if (resource.description) {
+                const description = document.createElement('p');
+                description.className = 'tree-resource-description';
+                description.textContent = resource.description;
+                resourceItem.appendChild(description);
+              }
+              if (resource.access_uncertain && resource.access_note) {
+                const accessNote = document.createElement('p');
+                accessNote.className = 'tree-access-note';
+                accessNote.textContent = resource.access_note;
+                resourceItem.appendChild(accessNote);
+              }
+              resourceList.appendChild(resourceItem);
+            });
+            topicDetails.appendChild(resourceList);
+            topicItem.appendChild(topicDetails);
+          }
+          topics.appendChild(topicItem);
+        });
+
+        subcategoryDetails.appendChild(topics);
+        subcategoryItem.appendChild(subcategoryDetails);
+        children.appendChild(subcategoryItem);
+      });
+
+      group.appendChild(children);
+      informationTreeContainer.appendChild(group);
+    });
+
+    if (!informationTreeContainer.children.length) {
+      const emptyStatus = document.createElement('p');
+      emptyStatus.className = 'tree-status';
+      emptyStatus.textContent = 'No information-tree categories are available.';
+      informationTreeContainer.appendChild(emptyStatus);
+    }
+
+    if (data.missing_resource_ids?.length) {
+      console.warn('Information tree references missing resources:', data.missing_resource_ids);
+    }
+  };
+
+  const loadInformationTree = async () => {
+    if (!informationTreeContainer) {
+      return;
+    }
+    try {
+      const response = await fetch('/api/information-tree');
+      if (!response.ok) {
+        throw new Error(`Information tree request failed with status ${response.status}`);
+      }
+      renderInformationTree(await response.json());
+    } catch (error) {
+      console.error('Unable to load the information tree:', error);
+      informationTreeContainer.replaceChildren();
+      const status = document.createElement('p');
+      status.className = 'tree-status';
+      status.textContent = 'Information tree is currently unavailable.';
+      informationTreeContainer.appendChild(status);
+    }
+  };
+
   const renderNoMatch = (question, topic) => {
     renderMessage('assistant', 'I could not find a matching MPS resource.', null);
     const lastBubble = chatWindow?.lastElementChild?.querySelector('.assistant-card');
@@ -498,6 +674,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     adminDashboardButton.hidden = user?.role !== 'administrator';
 
     console.log('Authenticated user:', user);
+    void loadInformationTree();
   };
 
 
@@ -633,42 +810,6 @@ logoutButton.addEventListener('click', logout);
       addAssistantReply(value);
     });
   }
-
-  
-  // Collect feedback for resources opened through the Information Tree.
-  const showTreeFeedback = (link) => {
-    const resourceId = link.dataset.resourceId;
-    const resourceName = link.textContent.trim();
-
-    // Keep only one Information Tree feedback panel at a time.
-    document.querySelector('#tree-feedback-panel')?.remove();
-
-    const panel = document.createElement('div');
-    panel.id = 'tree-feedback-panel';
-    panel.className = 'resource-card';
-
-    const heading = document.createElement('h3');
-    heading.textContent = `How helpful was ${resourceName}?`;
-
-    panel.append(heading, createFeedbackForm({
-      resourceId,
-      accessMethod: 'tree',
-      labelText: 'Rate how easy it was to find this resource:',
-    }));
-
-    chatWindow?.appendChild(panel);
-    if (chatWindow) {
-      chatWindow.scrollTop = chatWindow.scrollHeight;
-    }
-  };
-
-  document.querySelectorAll('.info-tree a[data-resource-id]').forEach((link) => {
-    link.addEventListener('click', () => showTreeFeedback(link));
-    // Middle-click / open-in-new-tab does not fire "click".
-    link.addEventListener('auxclick', (event) => {
-      if (event.button === 1) showTreeFeedback(link);
-    });
-  });
 
   seedWelcomeMessage();
 });

@@ -307,6 +307,58 @@ button {
   margin-bottom: 2px;
 }
 
+.tree-group > summary,
+.tree-subcategory > summary,
+.tree-topic > summary {
+  cursor: pointer;
+}
+
+.tree-subcategory > summary,
+.tree-topic > summary {
+  display: list-item;
+}
+
+.tree-topic-label {
+  font-weight: 600;
+}
+
+.tree-empty-status,
+.tree-resource-kind,
+.tree-resource-type {
+  display: inline-block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  margin-left: 6px;
+}
+
+.tree-empty-status {
+  display: block;
+  margin-left: 0;
+  font-style: italic;
+}
+
+.tree-resource {
+  margin-top: 8px;
+}
+
+.tree-resource-link {
+  color: var(--brand-maroon-dark);
+  font-weight: 600;
+}
+
+.tree-resource-description,
+.tree-access-note,
+.tree-status {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  margin: 3px 0;
+}
+
+.tree-access-note {
+  color: var(--brand-maroon-dark);
+}
+
 .tree-list ul li {
   color: var(--muted);
 }

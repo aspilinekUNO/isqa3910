@@ -10,6 +10,7 @@ from tree_tools.build_resource_candidates import (
     stable_candidate_id,
 )
 from tree_tools.prepare_approved_resources import (
+    extract_staff_intent,
     prepare_approved_resources,
     render_report,
 )
@@ -186,6 +187,11 @@ class PrepareApprovedResourcesTests(unittest.TestCase):
         record = result["records"][0]
 
         self.assertEqual(record["description"], "")
+        self.assertEqual(record["description_draft"], "Safety Calendar.")
+        self.assertEqual(
+            record["metadata_provenance"]["description_draft"]["status"],
+            "source_title_draft",
+        )
         self.assertIn("source_supported_description_missing", record["preparation_flags"])
         self.assertEqual(record["link_type"], "")
         self.assertIn(
@@ -193,6 +199,146 @@ class PrepareApprovedResourcesTests(unittest.TestCase):
             record["preparation_flags"],
         )
         self.assertEqual(record["preparation_status"], "needs_review")
+        report = render_report(result)
+        self.assertIn("Hold classification", report)
+        self.assertIn("Deterministic drafts for reviewer confirmation", report)
+        self.assertEqual(
+            result["summary"]["hold_category_counts"][
+                "privacy_duplicate_source_integrity"
+            ],
+            0,
+        )
+
+    def test_staff_intent_extracts_explicit_policy_actions(self):
+        candidate = {"title": "Staff payroll policy"}
+        cases = (
+            "Each teacher shall register the certificate with the District.",
+            "Employees may participate in payroll deductions for savings bonds.",
+            "Employees shall pay their share through payroll deduction.",
+            "Employees desiring to participate in the plan shall complete enrollment.",
+        )
+        for sentence in cases:
+            with self.subTest(sentence=sentence):
+                intent, status = extract_staff_intent(
+                    candidate,
+                    sentence,
+                    ["Staff"],
+                )
+                self.assertEqual(intent, sentence)
+                self.assertEqual(status, "source_supported_extract")
+
+    def test_missing_review_fields_get_conservative_suggestions_only(self):
+        decisions = copy.deepcopy(self.decisions_document)
+        decision = decisions["decisions"][self.candidate_id]
+        for field in (
+            "link_type",
+            "link_type_source",
+            "access_uncertain",
+            "access_note",
+            "outdated_warning",
+        ):
+            decision.pop(field, None)
+        original_decision = copy.deepcopy(decision)
+
+        prepared = self.prepare(decisions_document=decisions)
+        record = prepared["records"][0]
+        suggestions = record["review_metadata_suggestions"]
+
+        self.assertEqual(record["link_type"], "")
+        self.assertIsNone(record["access_uncertain"])
+        self.assertEqual(record["preparation_status"], "needs_review")
+        self.assertEqual(suggestions["link_type"]["value"], "direct_destination")
+        self.assertTrue(suggestions["access"]["access_uncertain"])
+        self.assertIn("not a saved reviewer decision", suggestions["access"]["basis"])
+        self.assertIsNone(suggestions["outdated_warning"]["value"])
+        self.assertIn("mechanical_metadata", record["hold_classification"])
+        self.assertEqual(
+            decisions["decisions"][self.candidate_id],
+            original_decision,
+        )
+
+    def test_verification_warnings_preserve_conservative_http_interpretation(self):
+        verification = {
+            "results": [
+                {
+                    "candidate_id": self.candidate_id,
+                    "original_url": self.url,
+                    "final_url": self.url,
+                    "verification_state": "access_restricted",
+                    "http_status": 403,
+                    "content_type": "text/html",
+                    "destination_reachable": False,
+                    "authentication_or_sharing_may_be_required": True,
+                    "response_kind": "error_page",
+                    "resource_identity_verified": False,
+                    "verification_timestamp": "2026-12-06T00:00:00+00:00",
+                }
+            ]
+        }
+
+        prepared = prepare_approved_resources(
+            self.decisions_document,
+            self.candidates_document,
+            self.catalog_document,
+            self.tree_document,
+            self.snapshot_root,
+            verification,
+        )
+        record = prepared["records"][0]
+
+        self.assertEqual(
+            record["link_verification"]["verification_state"],
+            "access_restricted",
+        )
+        self.assertIn(
+            "does not prove the resource is missing or broken",
+            record["link_verification"]["interpretation"],
+        )
+        self.assertEqual(record["preparation_status"], "ready")
+
+    def test_google_viewer_http_200_does_not_clear_saved_access_uncertainty(self):
+        decisions = copy.deepcopy(self.decisions_document)
+        decision = decisions["decisions"][self.candidate_id]
+        decision["access_uncertain"] = True
+        decision["access_note"] = "Google document access has not been verified."
+        verification = {
+            "results": [
+                {
+                    "candidate_id": self.candidate_id,
+                    "original_url": self.url,
+                    "final_url": self.url,
+                    "verification_state": "inconclusive",
+                    "http_status": 200,
+                    "content_type": "text/html",
+                    "destination_reachable": True,
+                    "authentication_or_sharing_may_be_required": None,
+                    "response_kind": "unknown",
+                    "resource_identity_verified": False,
+                    "verification_timestamp": "2026-12-06T00:00:00+00:00",
+                }
+            ]
+        }
+
+        prepared = prepare_approved_resources(
+            decisions,
+            self.candidates_document,
+            self.catalog_document,
+            self.tree_document,
+            self.snapshot_root,
+            verification,
+        )
+        record = prepared["records"][0]
+
+        self.assertTrue(record["access_uncertain"])
+        self.assertEqual(
+            record["link_verification"]["verification_state"],
+            "inconclusive",
+        )
+        self.assertFalse(record["link_verification"]["resource_identity_verified"])
+        self.assertIn(
+            "document access and identity remain unverified",
+            record["link_verification"]["interpretation"],
+        )
 
     def test_exact_url_duplicate_is_blocked_and_near_title_is_flagged(self):
         exact_catalog = {

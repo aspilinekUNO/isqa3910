@@ -19,6 +19,7 @@ from .build_resource_candidates import (
     stable_candidate_id,
 )
 from .review_resource_candidates import ALLOWED_TOPICS, is_privacy_flagged
+from .review_resource_candidates import access_status, candidate_link_type
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,7 @@ TREE_PATH = ROOT / "information_tree.json"
 SNAPSHOT_ROOT = ROOT / "data" / "MPS_Parsed_Content_2026-10-01"
 PREPARED_PATH = OUTPUT_DIR / "prepared_approved_resources.json"
 REPORT_PATH = OUTPUT_DIR / "approval_preparation_report.md"
+VERIFICATION_PATH = OUTPUT_DIR / "resource_link_verification.json"
 
 CANDIDATE_ID = re.compile(r"^CAND-[0-9A-F]{64}$")
 EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
@@ -47,9 +49,10 @@ STAFF_RESOURCE_TITLE = re.compile(
     re.I,
 )
 STAFF_ACTION = re.compile(
-    r"\b(must|should|may|can|need to|are required to)\s+"
+    r"\b(must|should|shall|may|can|need to|are required to)\s+"
     r"(submit|complete|access|register|request|apply|enroll|download|"
-    r"review|contact|enter|manage|provide)\b",
+    r"review|contact|enter|manage|provide|pay|participate)\b|"
+    r"\b(?:desiring|wishing|planning)\s+to\s+(?:participate|enroll|apply)\b",
     re.I,
 )
 BOARD_POLICY_SOURCE = re.compile(r"/board/policies(?:/|$)", re.I)
@@ -262,6 +265,20 @@ def extract_description(body, title):
             continue
         return sentence
     return ""
+
+
+def draft_description_from_title(candidate, title_mismatch):
+    if title_mismatch:
+        return ""
+    title = re.sub(r"\s+", " ", str(candidate.get("title", "")).strip()).rstrip(".")
+    if not title:
+        return ""
+    path = urlsplit(str(candidate.get("source_url", ""))).path.casefold()
+    if path.endswith((".xlsx", ".xls")):
+        return "{} spreadsheet.".format(title)
+    if re.search(r"\s[-–—]\s", title):
+        title = re.sub(r"\s[-–—]\s", ": ", title, count=1)
+    return title + "."
 
 
 def extract_keywords(title, body, limit=12):
@@ -552,6 +569,186 @@ def _audit_decision_metadata(candidate, decision):
     return flags
 
 
+MECHANICAL_METADATA_FLAGS = {
+    "review_link_type_missing",
+    "review_access_uncertainty_missing",
+    "review_outdated_status_missing",
+    "review_access_uncertainty_invalid",
+    "review_outdated_status_invalid",
+    "review_access_note_missing",
+    "edited_handbook_missing_link_or_access_review",
+}
+SOURCE_METADATA_FLAGS = {
+    "source_supported_description_missing",
+    "search_keywords_missing",
+    "staff_intent_not_supported_by_source",
+    "resource_type_ambiguous",
+    "source_type_unsupported",
+}
+ACCESS_FLAGS = {
+    "access_unverified",
+    "link_type_uncertain",
+    "review_access_uncertainty_missing",
+    "review_access_uncertainty_invalid",
+    "catalog_link_type_missing_or_uncertain",
+}
+INTEGRITY_FLAG_MARKERS = (
+    "privacy",
+    "duplicate",
+    "provenance",
+    "frontmatter",
+    "candidate_id",
+    "source_document",
+    "resource_id_already_exists",
+)
+
+
+def classify_hold_flags(flags, link_verification=None):
+    categories = {}
+    mechanical = sorted(set(flags) & MECHANICAL_METADATA_FLAGS)
+    source_metadata = sorted(set(flags) & SOURCE_METADATA_FLAGS)
+    mapping = sorted(
+        flag
+        for flag in flags
+        if flag.startswith(
+            (
+                "audition_form_",
+                "tasc_",
+                "administrator_handbook_",
+                "employee_benefits_",
+                "payroll_policy_",
+                "certificate_policy_",
+                "curriculum_policy_",
+                "cas_handbook_",
+                "observation_form_",
+                "tree_",
+            )
+        )
+    )
+    access = sorted(set(flags) & ACCESS_FLAGS)
+    integrity = sorted(
+        flag
+        for flag in flags
+        if any(marker in flag.casefold() for marker in INTEGRITY_FLAG_MARKERS)
+    )
+    if mechanical:
+        categories["mechanical_metadata"] = mechanical
+    if source_metadata:
+        categories["source_backed_metadata"] = source_metadata
+    if mapping:
+        categories["mapping_requires_human_review"] = mapping
+    if link_verification:
+        state = link_verification.get("verification_state")
+        if state and state not in ("reachable",):
+            access.append("url_verification_{}".format(state))
+        if state == "unmatched":
+            integrity.append("verification_result_url_mismatch")
+    if access:
+        categories["access_verification"] = sorted(set(access))
+    if integrity:
+        categories["privacy_duplicate_source_integrity"] = sorted(set(integrity))
+    return categories
+
+
+def _verification_details(candidate_id, candidate, verification_map):
+    item = verification_map.get(candidate_id)
+    if not item:
+        return {}
+    if normalize_url(item.get("original_url", "")) != normalize_url(
+        candidate.get("source_url", "")
+    ):
+        return {
+            "verification_state": "unmatched",
+            "interpretation": "Saved verification URL does not match candidate provenance.",
+        }
+    state = item.get("verification_state", "inconclusive")
+    status = item.get("http_status")
+    if state == "access_restricted":
+        interpretation = (
+            "HTTP {} was access-restricted; this does not prove the resource is missing "
+            "or broken.".format(status)
+        )
+    elif (
+        state == "inconclusive"
+        and status in (200, 206)
+        and (urlsplit(candidate.get("source_url", "")).hostname or "").casefold().endswith(
+            "google.com"
+        )
+    ):
+        interpretation = (
+            "The Google viewer returned HTTP {}, but document access and identity remain "
+            "unverified.".format(status)
+        )
+    else:
+        interpretation = ""
+    fields = (
+        "original_url",
+        "final_url",
+        "verification_state",
+        "http_status",
+        "content_type",
+        "destination_reachable",
+        "authentication_or_sharing_may_be_required",
+        "response_kind",
+        "resource_identity_verified",
+        "verification_timestamp",
+    )
+    details = {key: item[key] for key in fields if key in item}
+    if interpretation:
+        details["interpretation"] = interpretation
+    return details
+
+
+def _review_metadata_suggestions(candidate, decision, catalog_resources, verification):
+    suggestions = {}
+    if not decision.get("link_type") or decision.get("link_type") == "uncertain link":
+        inferred_type, basis = candidate_link_type(candidate, catalog_resources)
+        if inferred_type:
+            normalized_type = {
+                "direct destination": "direct_destination",
+                "hub page": "source_page_or_hub",
+                "source_page_or_hub": "source_page_or_hub",
+            }.get(inferred_type, "")
+            if normalized_type:
+                suggestions["link_type"] = {
+                    "value": normalized_type,
+                    "basis": basis,
+                    "review_required": True,
+                }
+    if "access_uncertain" not in decision or not isinstance(
+        decision.get("access_uncertain"), bool
+    ):
+        note, uncertain = access_status(candidate, catalog_resources)
+        if verification.get("verification_state") == "access_restricted":
+            note = (
+                "Automated check returned HTTP {}; access was restricted, but the result "
+                "does not establish that the resource is missing or broken."
+            ).format(verification.get("http_status"))
+            uncertain = True
+        elif verification.get("verification_state") == "inconclusive":
+            if verification.get("http_status") in (200, 206):
+                note = (
+                    "Automated check was inconclusive; an HTTP 200/206 response does not "
+                    "establish access or resource identity."
+                )
+            uncertain = True
+        suggestions["access"] = {
+            "access_uncertain": uncertain,
+            "access_note": note,
+            "basis": "conservative suggestion; not a saved reviewer decision",
+            "review_required": True,
+        }
+    if "outdated_warning" not in decision or not isinstance(
+        decision.get("outdated_warning"), bool
+    ):
+        suggestions["outdated_warning"] = {
+            "value": None,
+            "basis": "No currentness conclusion inferred from title or HTTP status.",
+            "review_required": True,
+        }
+    return suggestions
+
+
 def _build_record(
     candidate_id,
     candidate,
@@ -563,6 +760,7 @@ def _build_record(
     available_paths,
     catalog_resources,
     approved_decisions,
+    verification_map,
 ):
     topics, tree_paths = _validate_topics_and_paths(decision, available_paths)
     url = candidate["source_url"]
@@ -581,6 +779,15 @@ def _build_record(
     keywords = extract_keywords(candidate["title"], body)
     staff_intent, staff_intent_status = extract_staff_intent(
         candidate, body, topics
+    )
+    description_draft = (
+        draft_description_from_title(candidate, title_mismatch) if not description else ""
+    )
+    link_verification = _verification_details(
+        candidate_id, candidate, verification_map
+    )
+    metadata_suggestions = _review_metadata_suggestions(
+        candidate, decision, catalog_resources, link_verification
     )
     duplicates = _duplicate_matches(
         candidate["title"],
@@ -642,6 +849,11 @@ def _build_record(
             "source_path": candidate["local_document_path"],
             "method": "first suitable complete source sentence",
         },
+        "description_draft": {
+            "status": "source_title_draft" if description_draft else "not_available",
+            "source_fields": ["title", "source_url"] if description_draft else [],
+            "requires_human_review": bool(description_draft),
+        },
         "keywords": {
             "status": "inferred_suggestion" if keywords else "missing",
             "source_fields": ["title", "parsed_document_text"],
@@ -681,9 +893,13 @@ def _build_record(
         "access_uncertain": decision.get("access_uncertain"),
         "information_tree_paths": tree_paths,
         "source_provenance": dict(provenance),
+        "description_draft": description_draft,
+        "review_metadata_suggestions": metadata_suggestions,
+        "link_verification": link_verification,
         "review_status": decision.get("status", ""),
         "preparation_status": status,
         "preparation_flags": flags,
+        "hold_classification": classify_hold_flags(flags, link_verification),
         "duplicate_matches": duplicates,
         "metadata_provenance": metadata_provenance,
     }
@@ -695,6 +911,7 @@ def prepare_approved_resources(
     catalog_document,
     tree_document,
     snapshot_root,
+    verification_document=None,
 ):
     if not isinstance(decisions_document, dict):
         raise PreparationError("Review decisions must be a JSON object.")
@@ -704,6 +921,22 @@ def prepare_approved_resources(
     candidates = _items(candidates_document, "candidates", "Candidates")
     catalog_resources = _items(catalog_document, "resources", "Catalog")
     available_paths = tree_paths_from_document(tree_document)
+    verification_map = {}
+    if verification_document is not None:
+        verification_results = _items(
+            verification_document, "results", "Link verification"
+        )
+        for item in verification_results:
+            if not isinstance(item, dict):
+                continue
+            candidate_id = item.get("candidate_id")
+            if not isinstance(candidate_id, str):
+                continue
+            if candidate_id in verification_map:
+                raise PreparationError(
+                    "Link verification contains duplicate candidate IDs."
+                )
+            verification_map[candidate_id] = item
 
     candidate_map = {}
     duplicate_candidate_ids = set()
@@ -783,6 +1016,7 @@ def prepare_approved_resources(
                 available_paths,
                 catalog_resources,
                 decision_map,
+                verification_map,
             )
             if any(
                 resource.get("id") == candidate_id
@@ -812,6 +1046,35 @@ def prepare_approved_resources(
 def summarize_preparation(records, blocked_records, approved_count):
     counts = Counter(record.get("preparation_status", "needs_review") for record in records)
     counts["blocked"] += len(blocked_records)
+    hold_category_counts = Counter(
+        {
+            "mechanical_metadata": 0,
+            "source_backed_metadata": 0,
+            "mapping_requires_human_review": 0,
+            "access_verification": 0,
+            "privacy_duplicate_source_integrity": 0,
+        }
+    )
+    verification_states = Counter()
+    for record in records:
+        if record.get("preparation_status") != "needs_review":
+            continue
+        hold_category_counts.update(record.get("hold_classification", {}).keys())
+    for record in records:
+        state = record.get("link_verification", {}).get("verification_state")
+        if state:
+            verification_states[state] += 1
+    source_supported_staff_intents = sum(
+        record.get("metadata_provenance", {})
+        .get("staff_intent", {})
+        .get("status")
+        == "source_supported_extract"
+        for record in records
+    )
+    description_drafts = sum(bool(record.get("description_draft")) for record in records)
+    review_metadata_suggestions = sum(
+        bool(record.get("review_metadata_suggestions")) for record in records
+    )
     return {
         "approved_decisions": approved_count,
         "prepared_records": len(records),
@@ -830,6 +1093,11 @@ def summarize_preparation(records, blocked_records, approved_count):
             "possible_title_duplicate" in record.get("preparation_flags", [])
             for record in records
         ),
+        "hold_category_counts": dict(sorted(hold_category_counts.items())),
+        "verification_states": dict(sorted(verification_states.items())),
+        "source_supported_staff_intents": source_supported_staff_intents,
+        "description_drafts": description_drafts,
+        "review_metadata_suggestions": review_metadata_suggestions,
     }
 
 
@@ -853,9 +1121,104 @@ def render_report(prepared):
         "- Privacy-excluded: {}".format(summary["privacy_excluded"]),
         "- Exact URL duplicates: {}".format(summary["exact_url_duplicates"]),
         "- Possible title duplicates: {}".format(summary["possible_title_duplicates"]),
+        "- Source-supported staff intents extracted: {}".format(
+            summary["source_supported_staff_intents"]
+        ),
+        "- Title-based description drafts for confirmation: {}".format(
+            summary["description_drafts"]
+        ),
+        "- Reviewer metadata suggestion sets: {}".format(
+            summary["review_metadata_suggestions"]
+        ),
+        "- Hold categories may overlap; see the per-candidate classification below.",
         "",
         "Descriptions are extracts from the local parsed snapshot, not live-source verification. Keywords, resource types, and source types are inferred suggestions; consult each record's `metadata_provenance`. Access uncertainty is preserved from the saved review decision.",
+        "Source-supported staff-intent extractions may populate a draft record, but title-based descriptions and suggested review fields remain explicitly marked and do not clear holds. No saved decision or mapping is changed.",
     ]
+    if summary.get("hold_category_counts"):
+        lines.extend(["", "## Hold classification", ""])
+        lines.append("Classification counts overlap because one candidate may have multiple holds.")
+        lines.append(
+            "Access-verification entries are warnings and do not independently block preparation."
+        )
+        lines.append("")
+        for category, count in summary["hold_category_counts"].items():
+            lines.append("- {}: {}".format(category.replace("_", " "), count))
+        verification_states = summary.get("verification_states", {})
+        if verification_states:
+            lines.extend(["", "URL verification states for prepared approvals:"])
+            for state, count in verification_states.items():
+                lines.append("- {}: {}".format(state, count))
+        lines.extend([
+            "",
+            "An HTTP 403 is recorded as access-restricted, not not-found. A Google viewer HTTP 200/206 does not establish that the document is accessible or that its identity is verified.",
+            "",
+            "| Candidate ID | Title | Hold categories | Required next step |",
+            "|---|---|---|---|",
+        ])
+        for record in sorted(
+            (
+                item for item in prepared["records"]
+                if item["preparation_status"] == "needs_review"
+            ),
+            key=lambda item: item["id"],
+        ):
+            categories = record.get("hold_classification", {})
+            if "mapping_requires_human_review" in categories:
+                next_step = "Reviewer must confirm or replace mappings."
+            elif "mechanical_metadata" in categories:
+                next_step = "Review the suggested link/access values and record freshness status."
+            elif "source_backed_metadata" in categories:
+                next_step = "Review source-backed drafts; unsupported fields remain blank."
+            else:
+                next_step = "Review the flagged metadata before publication."
+            lines.append(
+                "| {} | {} | {} | {} |".format(
+                    _md(record["id"]),
+                    _md(record.get("title")),
+                    _md(", ".join(categories) or "not classified"),
+                    _md(next_step),
+                )
+            )
+    draft_records = [
+        record for record in prepared["records"]
+        if record.get("description_draft") or record.get("review_metadata_suggestions")
+    ]
+    if draft_records:
+        lines.extend([
+            "",
+            "## Deterministic drafts for reviewer confirmation",
+            "",
+            "These suggestions do not change saved decisions, approved mappings, or preparation status.",
+            "",
+            "| Candidate ID | Title | Description draft | Review metadata suggestions |",
+            "|---|---|---|---|",
+        ])
+        for record in sorted(draft_records, key=lambda item: item["id"]):
+            suggestions = record.get("review_metadata_suggestions", {})
+            rendered_suggestions = []
+            link_suggestion = suggestions.get("link_type")
+            if link_suggestion:
+                rendered_suggestions.append(
+                    "link_type={}".format(link_suggestion["value"])
+                )
+            access_suggestion = suggestions.get("access")
+            if access_suggestion:
+                rendered_suggestions.append(
+                    "access_uncertain={}".format(
+                        access_suggestion["access_uncertain"]
+                    )
+                )
+            if "outdated_warning" in suggestions:
+                rendered_suggestions.append("outdated_warning=review required")
+            lines.append(
+                "| {} | {} | {} | {} |".format(
+                    _md(record["id"]),
+                    _md(record.get("title")),
+                    _md(record.get("description_draft")),
+                    _md(", ".join(rendered_suggestions) or "none"),
+                )
+            )
     by_status = defaultdict(list)
     for record in prepared["records"]:
         by_status[record["preparation_status"]].append(record)
@@ -947,6 +1310,7 @@ def run():
         read_json(CATALOG_PATH),
         read_json(TREE_PATH),
         SNAPSHOT_ROOT,
+        read_json(VERIFICATION_PATH) if VERIFICATION_PATH.exists() else None,
     )
     json_path, report_path = write_outputs(prepared)
     summary = prepared["summary"]
