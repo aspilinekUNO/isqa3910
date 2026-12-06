@@ -191,6 +191,18 @@ evidence review. Only suggestions whose meaningful topic-label terms are all pre
 document excerpt receive the tree-gap priority bonus. Saved review decisions remain keyed by
 candidate ID and are not changed when reports are generated or candidates are filtered.
 
+Prepare a read-only catalog draft from approved decisions:
+
+```bash
+python prepare_approved_resources.py
+```
+
+The script validates approved candidates against their saved provenance, parsed source documents,
+catalog, and information tree. It writes `prepared_approved_resources.json` and
+`approval_preparation_report.md` under the Git-ignored `resource_candidate_discovery_output/`
+directory. The script does not change approvals, the catalog, or the tree; inferred metadata and
+questionable mappings are flagged for review.
+
 ## Search
 
 The current application searches the curated information tree and returns the MPS resources that most closely match the user's question.
