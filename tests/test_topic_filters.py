@@ -10,7 +10,7 @@ import search
 from backend.app import main
 from topics import TOPICS, topic_matches
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _request_with_user():

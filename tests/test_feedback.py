@@ -1,6 +1,6 @@
 """Tests for the rating system and admin dashboard.
 
-Run from the project root:  python -m pytest test_feedback.py -q
+Run from the project root:  python -m pytest tests/test_feedback.py -q
 Uses a temporary database and test credentials; does not load the search model.
 """
 import os
@@ -38,7 +38,7 @@ def login_teacher(request: Request):
 client = TestClient(app)
 assert client.get('/test-login-administrator').status_code == 200
 AUTH = ('testadmin', 'test-password-123')
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def post(**body):

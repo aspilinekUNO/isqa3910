@@ -120,14 +120,75 @@ isqa3910/
 │   ├── app.js
 │   ├── index.html
 │   └── styles.css
+├── tests/
+│   ├── test_feedback.py
+│   ├── test_resource_candidate_discovery.py
+│   ├── test_review_resource_candidates.py
+│   ├── test_search.py
+│   └── test_topic_filters.py
 ├── crawler.py
 ├── mps_data.py
 ├── mps_resources.json
 ├── search.py
+├── search_tests.json
 ├── README.md
 ├── requirements.txt
 └── .gitignore
 ```
+
+## Tests
+
+Run the full pytest suite from the repository root:
+
+```bash
+python -m pytest tests/ -q
+```
+
+Run the standalone search regression script from the repository root:
+
+```bash
+python tests/test_search.py
+```
+
+The regression data remains in the root-level `search_tests.json`.
+
+## Resource candidate review
+
+The terminal reviewer prioritizes candidates deterministically using the discovery summary's
+generation date. Priority is a review aid, not an approval. Privacy-blocked documents are
+withheld and cannot be approved by this workflow; they require a separate privacy review.
+
+Generate a 40-candidate priority report and a separate duplicate/outdated/questionable report:
+
+```bash
+python review_resource_candidates.py --generate-reports
+```
+
+The reports are written under the Git-ignored `resource_candidate_discovery_output/` directory.
+The reviewer's default interactive order is highest priority first. Examples:
+
+```bash
+python review_resource_candidates.py --topic Staff --resource-type staff_tools
+python review_resource_candidates.py --unmapped-tree-topic "Attendance reporting"
+python review_resource_candidates.py --manual-classification --priority-tier P2
+python review_resource_candidates.py --sort candidate-id
+python review_resource_candidates.py --summary
+```
+
+Priority tiers are P1 (36+), P2 (22–35), P3 (8–21), and P4 (below 8), with privacy-blocked
+candidates kept outside those tiers. Base type points favor forms/handbooks (+18), calendars
+(+15), procedures (+14), guides (+11), staff tools (+12; +6 when the title identifies an
+application/system), department resources (+9), and directories (+7); policy-like documents
+receive −4. Direct destinations add 8, hubs subtract 14, and uncertain destination types subtract
+4. A candidate gets the +30 tree-gap bonus only when every meaningful word in an unmapped topic's
+label appears in its extracted document excerpt. Topic/tree assignments add 4 each (missing
+assignments subtract 4), outdated candidates lose 20, catalog overlaps lose 14, repeated content
+at another URL loses 7, and unverified access loses 3.
+
+Unmapped-tree filtering includes exact suggested paths, including suggestions that still need
+evidence review. Only suggestions whose meaningful topic-label terms are all present in the
+document excerpt receive the tree-gap priority bonus. Saved review decisions remain keyed by
+candidate ID and are not changed when reports are generated or candidates are filtered.
 
 ## Search
 
@@ -153,8 +214,7 @@ The retrieval system currently uses TF-IDF and cosine similarity to rank resourc
 - Continue accessibility and usability testing.
 - Refine the interface and prepare project documentation for MPS handoff.
 
-## test_search.py
-A test file for return accuracy and relevance
+## Search regression baseline
 
 Baseline:
 Overall:    8/13
