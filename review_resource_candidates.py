@@ -130,6 +130,11 @@ def parse_args(argv=None):
         help="Filter to candidates missing a broad topic or tree placement.",
     )
     parser.add_argument(
+        "--edited-pending",
+        action="store_true",
+        help="Review only candidates with saved assignment edits that remain pending.",
+    )
+    parser.add_argument(
         "--revisit-skipped",
         action="store_true",
         help="Include previously skipped candidates in the interactive review.",
@@ -650,10 +655,16 @@ def filter_and_sort_candidates(
     unmapped_tree_topic=None,
     resource_type=None,
     manual_classification=False,
+    edited_pending=False,
+    decisions=None,
 ):
+    decisions = decisions or {}
     selected = []
     for candidate in candidates:
         assessment = priorities[candidate["candidate_id"]]
+        decision = decisions.get(candidate["candidate_id"], {})
+        if edited_pending and not has_saved_edits(candidate, decision):
+            continue
         if priority_filter and assessment["tier"] != priority_filter:
             continue
         if topic and topic not in candidate.get("suggested_topics", []):
@@ -977,6 +988,20 @@ def review_values(candidate, decision):
     }
 
 
+def has_saved_edits(candidate, decision):
+    if decision.get("status") != "pending":
+        return False
+    if decision.get("tree_mapping_status") in ("mapped", "unmapped"):
+        return True
+    return (
+        ("topics" in decision and decision["topics"] != candidate.get("suggested_topics", []))
+        or (
+            "tree_paths" in decision
+            and decision["tree_paths"] != candidate.get("suggested_tree_paths", [])
+        )
+    )
+
+
 def duplicate_approval_conflicts(candidate, decisions, catalog_resources):
     candidate_id = candidate["candidate_id"]
     url_key = normalize_url(candidate.get("source_url", ""))
@@ -1071,6 +1096,11 @@ def display_candidate(
     reference_date=None,
 ):
     values = review_values(candidate, decision)
+    assignment_source = (
+        "saved edits"
+        if has_saved_edits(candidate, decision)
+        else "generated suggestions"
+    )
     link_type, link_source = candidate_link_type(candidate, catalog_resources)
     access_note, access_uncertain = access_status(candidate, catalog_resources)
     outdated = is_potentially_outdated(candidate, reference_date)
@@ -1081,8 +1111,18 @@ def display_candidate(
     print("Document type: {}".format(candidate.get("document_type", "(unknown)")))
     print("Source partition: {}".format(candidate.get("source_partition", "(unknown)")))
     print("Evidence excerpt: {}".format(candidate.get("evidence_excerpt", "(none)")))
-    print("Suggested broad topics: {}".format(", ".join(values["topics"]) or "(none)"))
-    print("Current tree paths: {}".format("; ".join(values["tree_paths"]) or "(none)"))
+    print(
+        "Selected broad topics ({}): {}".format(
+            assignment_source,
+            ", ".join(values["topics"]) or "(none)",
+        )
+    )
+    print(
+        "Selected tree paths ({}): {}".format(
+            assignment_source,
+            "; ".join(values["tree_paths"]) or "(none)",
+        )
+    )
     print("Review flags: {}".format(", ".join(candidate.get("review_flags", [])) or "(none)"))
     print("Link type: {} ({})".format(link_type, link_source))
     print("Access: {}{}".format(access_note, " [UNCERTAIN]" if access_uncertain else ""))
@@ -1130,12 +1170,35 @@ def parse_number_selection(raw, options):
 
 
 def prompt_edit(current_topics, current_paths, available_paths):
+    selected_topic_numbers = [
+        "{}. {}".format(index, topic)
+        for index, topic in enumerate(ALLOWED_TOPICS, 1)
+        if topic in current_topics
+    ]
+    selected_tree_numbers = [
+        "{}. {}".format(index, path)
+        for index, path in enumerate(available_paths, 1)
+        if path in current_paths
+    ]
+    print("\nCURRENT SELECTIONS (your next entries REPLACE these):")
+    print(
+        "  Broad topic number(s): {}".format(
+            ", ".join(selected_topic_numbers) or "(none)"
+        )
+    )
+    print(
+        "  Tree-path number(s): {}".format(
+            "; ".join(selected_tree_numbers) or "(none)"
+        )
+    )
+    print("Enter replacement numbers below; blank input clears that assignment.")
+
     print("\nAllowed topics:")
     for index, topic in enumerate(ALLOWED_TOPICS, 1):
         marker = " [selected]" if topic in current_topics else ""
         print("  {}. {}{}".format(index, topic, marker))
     topics = parse_number_selection(
-        input("Topic numbers (comma-separated, blank for none): "),
+        input("Replacement topic numbers (comma-separated, blank clears): "),
         list(ALLOWED_TOPICS),
     )
 
@@ -1144,27 +1207,124 @@ def prompt_edit(current_topics, current_paths, available_paths):
         marker = " [selected]" if path in current_paths else ""
         print("  {}. {}{}".format(index, path, marker))
     tree_paths = parse_number_selection(
-        input("Tree-path numbers (comma-separated, blank for none): "),
+        input("Replacement tree-path numbers (comma-separated, blank clears): "),
         available_paths,
     )
     return validate_topics(topics), validate_tree_paths(tree_paths, available_paths)
 
 
-def decision_record(candidate, status, topics, tree_paths, **extra):
-    record = {
+def display_updated_assignments(topics, tree_paths):
+    print("\nUpdated assignments (replacing the previous selections):")
+    print("  Broad topics: {}".format(", ".join(topics) or "(none)"))
+    print("  Tree paths: {}".format("; ".join(tree_paths) or "(none)"))
+
+
+def decision_record(candidate, status, topics, tree_paths, prior=None, **extra):
+    prior = prior or {}
+    source = prior.get("source_provenance")
+    if not isinstance(source, dict):
+        source = source_provenance(candidate)
+    record = dict(prior)
+    record.update({
         "status": status,
         "candidate_id": candidate["candidate_id"],
-        "source_provenance": source_provenance(candidate),
+        "source_provenance": source,
         "topics": topics,
         "tree_paths": tree_paths,
         "updated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }
+    })
     record.update(extra)
     return record
 
 
 def prompt_yes_no(prompt):
     return input("{} [y/N]: ".format(prompt)).strip().casefold() in ("y", "yes")
+
+
+def approval_decision_record(
+    candidate,
+    topics,
+    tree_paths,
+    available_paths,
+    decisions,
+    catalog_resources,
+    flags,
+    prior=None,
+):
+    try:
+        topics = validate_topics(topics)
+        tree_paths = validate_tree_paths(tree_paths, available_paths)
+        tree_mapping_status = "mapped" if tree_paths else ""
+        if not tree_paths:
+            if prompt_yes_no(
+                "No tree path selected. Approve with needs_source_mapping?"
+            ):
+                tree_mapping_status = "needs_source_mapping"
+            else:
+                print("Approval cancelled; candidate remains pending.")
+                return None
+        if flags["outdated"] and not prompt_yes_no(
+            "This candidate may be outdated. Approve anyway?"
+        ):
+            print("Approval cancelled; candidate remains pending.")
+            return None
+        if flags["access_uncertain"] and not prompt_yes_no(
+            "Access is unverified. Approve while retaining that warning?"
+        ):
+            print("Approval cancelled; candidate remains pending.")
+            return None
+
+        conflicts = duplicate_approval_conflicts(
+            candidate,
+            decisions,
+            catalog_resources,
+        )
+        if conflicts["same_candidate"]:
+            print("Approval blocked: this candidate is already approved.")
+            return None
+        duplicate_url = bool(
+            conflicts["approved_url_matches"] or conflicts["catalog_matches"]
+        )
+        confirm_distinct = False
+        if duplicate_url:
+            print("This source URL matches an existing approved/catalog resource:")
+            for match in conflicts["approved_url_matches"]:
+                print("  Approved {}: {}".format(match["candidate_id"], match["title"]))
+            for match in conflicts["catalog_matches"]:
+                print("  Catalog {}: {}".format(match["id"], match["title"]))
+            if not prompt_yes_no("Confirm these are distinct resources?"):
+                print("Approval cancelled; candidate remains pending.")
+                return None
+            confirm_distinct = True
+
+        validate_approval(
+            candidate,
+            topics,
+            tree_paths,
+            available_paths,
+            tree_mapping_status,
+            decisions,
+            catalog_resources,
+            confirm_distinct=confirm_distinct,
+        )
+    except (DuplicateApprovalError, ValueError) as error:
+        print("Approval blocked: {}".format(error))
+        return None
+
+    return decision_record(
+        candidate,
+        "approved",
+        topics,
+        tree_paths,
+        prior=prior,
+        tree_mapping_status=tree_mapping_status,
+        link_type=flags["link_type"],
+        link_type_source=flags["link_type_source"],
+        access_note=flags["access_note"],
+        access_uncertain=flags["access_uncertain"],
+        outdated_warning=flags["outdated"],
+        distinct_resource_confirmed=confirm_distinct,
+    )
 
 
 def interactive_review(
@@ -1211,7 +1371,11 @@ def interactive_review(
             break
         if action in ("s", "skip"):
             decisions[candidate_id] = decision_record(
-                candidate, "skipped", values["topics"], values["tree_paths"]
+                candidate,
+                "skipped",
+                values["topics"],
+                values["tree_paths"],
+                prior=prior,
             )
         elif action in ("e", "edit"):
             try:
@@ -1221,13 +1385,39 @@ def interactive_review(
             except ValueError as error:
                 print("Edit not saved: {}".format(error))
                 continue
-            decisions[candidate_id] = decision_record(
-                candidate,
-                "pending",
-                topics,
-                tree_paths,
-                tree_mapping_status="mapped" if tree_paths else "unmapped",
-            )
+            display_updated_assignments(topics, tree_paths)
+            if prompt_yes_no("Save changes and approve this resource now?"):
+                approved_record = approval_decision_record(
+                    candidate,
+                    topics,
+                    tree_paths,
+                    available_paths,
+                    decisions,
+                    catalog_resources,
+                    flags,
+                    prior=prior,
+                )
+                if approved_record is not None:
+                    decisions[candidate_id] = approved_record
+                else:
+                    decisions[candidate_id] = decision_record(
+                        candidate,
+                        "pending",
+                        topics,
+                        tree_paths,
+                        prior=prior,
+                        tree_mapping_status="mapped" if tree_paths else "unmapped",
+                    )
+                    print("Approval was not completed; edits were saved as pending.")
+            else:
+                decisions[candidate_id] = decision_record(
+                    candidate,
+                    "pending",
+                    topics,
+                    tree_paths,
+                    prior=prior,
+                    tree_mapping_status="mapped" if tree_paths else "unmapped",
+                )
         elif action in ("r", "reject"):
             reason = input("Optional rejection reason: ").strip()
             decisions[candidate_id] = decision_record(
@@ -1235,78 +1425,23 @@ def interactive_review(
                 "rejected",
                 values["topics"],
                 values["tree_paths"],
+                prior=prior,
                 rejection_reason=reason,
             )
         elif action in ("a", "approve"):
-            topics = validate_topics(values["topics"])
-            tree_paths = validate_tree_paths(values["tree_paths"], available_paths)
-            tree_mapping_status = "mapped" if tree_paths else ""
-            if not tree_paths:
-                if prompt_yes_no(
-                    "No tree path selected. Approve with needs_source_mapping?"
-                ):
-                    tree_mapping_status = "needs_source_mapping"
-                else:
-                    print("Approval cancelled; candidate remains pending.")
-                    continue
-            if flags["outdated"] and not prompt_yes_no(
-                "This candidate may be outdated. Approve anyway?"
-            ):
-                print("Approval cancelled; candidate remains pending.")
-                continue
-            if flags["access_uncertain"] and not prompt_yes_no(
-                "Access is unverified. Approve while retaining that warning?"
-            ):
-                print("Approval cancelled; candidate remains pending.")
-                continue
-
-            conflicts = duplicate_approval_conflicts(
-                candidate, decisions, catalog_resources
-            )
-            if conflicts["same_candidate"]:
-                print("Approval blocked: this candidate is already approved.")
-                continue
-            duplicate_url = bool(
-                conflicts["approved_url_matches"] or conflicts["catalog_matches"]
-            )
-            confirm_distinct = False
-            if duplicate_url:
-                print("This source URL matches an existing approved/catalog resource:")
-                for match in conflicts["approved_url_matches"]:
-                    print("  Approved {}: {}".format(match["candidate_id"], match["title"]))
-                for match in conflicts["catalog_matches"]:
-                    print("  Catalog {}: {}".format(match["id"], match["title"]))
-                if not prompt_yes_no("Confirm these are distinct resources?"):
-                    print("Approval cancelled; candidate remains pending.")
-                    continue
-                confirm_distinct = True
-            try:
-                validate_approval(
-                    candidate,
-                    topics,
-                    tree_paths,
-                    available_paths,
-                    tree_mapping_status,
-                    decisions,
-                    catalog_resources,
-                    confirm_distinct=confirm_distinct,
-                )
-            except (DuplicateApprovalError, ValueError) as error:
-                print("Approval blocked: {}".format(error))
-                continue
-            decisions[candidate_id] = decision_record(
+            approved_record = approval_decision_record(
                 candidate,
-                "approved",
-                topics,
-                tree_paths,
-                tree_mapping_status=tree_mapping_status,
-                link_type=flags["link_type"],
-                link_type_source=flags["link_type_source"],
-                access_note=flags["access_note"],
-                access_uncertain=flags["access_uncertain"],
-                outdated_warning=flags["outdated"],
-                distinct_resource_confirmed=confirm_distinct,
+                values["topics"],
+                values["tree_paths"],
+                available_paths,
+                decisions,
+                catalog_resources,
+                flags,
+                prior=prior,
             )
+            if approved_record is None:
+                continue
+            decisions[candidate_id] = approved_record
         else:
             print("Unknown action; candidate remains pending.")
             continue
@@ -1456,6 +1591,8 @@ def run(argv=None):
         unmapped_tree_topic=unmapped_tree_topic,
         resource_type=args.resource_type,
         manual_classification=args.manual_classification,
+        edited_pending=args.edited_pending,
+        decisions=state["decisions"],
     )
     print("Candidates selected for review: {}".format(len(review_candidates)))
     interactive_review(

@@ -171,6 +171,7 @@ The reviewer's default interactive order is highest priority first. Examples:
 python review_resource_candidates.py --topic Staff --resource-type staff_tools
 python review_resource_candidates.py --unmapped-tree-topic "Attendance reporting"
 python review_resource_candidates.py --manual-classification --priority-tier P2
+python review_resource_candidates.py --edited-pending
 python review_resource_candidates.py --sort candidate-id
 python review_resource_candidates.py --summary
 ```

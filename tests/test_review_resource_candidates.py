@@ -1,7 +1,11 @@
+from contextlib import redirect_stdout
+from copy import deepcopy
+from io import StringIO
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 from review_resource_candidates import (
     DuplicateApprovalError,
@@ -10,8 +14,12 @@ from review_resource_candidates import (
     duplicate_approval_conflicts,
     filter_and_sort_candidates,
     is_privacy_flagged,
+    has_saved_edits,
+    interactive_review,
     load_review_state,
     prioritize_candidates,
+    prompt_edit,
+    parse_args,
     resolve_unmapped_tree_topic,
     save_review_state,
     summarize,
@@ -48,6 +56,203 @@ class ReviewPersistenceTests(unittest.TestCase):
             save_review_state(path, state)
             restored = load_review_state(path)
         self.assertEqual(restored, state)
+
+
+class ReviewEditingTests(unittest.TestCase):
+    def setUp(self):
+        self.candidate = {
+            "candidate_id": "CAND-EDIT",
+            "title": "School Handbook",
+            "source_url": "https://example.test/handbook",
+            "source_partition": "school-a",
+            "document_type": "md_pdf",
+            "local_document_path": "contexts/school-a/handbook.md",
+            "evidence_excerpt": "The handbook explains school procedures.",
+            "suggested_topics": ["Students"],
+            "suggested_tree_paths": ["Policies > Forms > Handbooks"],
+            "candidate_types": ["handbooks"],
+            "review_flags": [],
+        }
+        self.paths = [
+            "Policies > Forms > Handbooks",
+            "Students > Enrollment > Enrollment resources",
+        ]
+
+    def test_edit_then_approve_uses_access_confirmation(self):
+        state = {"schema_version": "1.0", "decisions": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            decisions_path = Path(directory) / "review_decisions.json"
+            with patch("builtins.input", side_effect=["e", "7", "2", "y", "y"]):
+                with redirect_stdout(StringIO()):
+                    interactive_review(
+                        [self.candidate], [], self.paths, state, decisions_path
+                    )
+
+            decision = load_review_state(decisions_path)["decisions"]["CAND-EDIT"]
+
+        self.assertEqual(decision["status"], "approved")
+        self.assertEqual(decision["topics"], ["Families"])
+        self.assertEqual(decision["tree_paths"], [self.paths[1]])
+        self.assertTrue(decision["access_uncertain"])
+        self.assertEqual(decision["source_provenance"]["source_url"], self.candidate["source_url"])
+
+    def test_declining_approval_after_edit_saves_pending_assignments(self):
+        state = {"schema_version": "1.0", "decisions": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            decisions_path = Path(directory) / "review_decisions.json"
+            with patch("builtins.input", side_effect=["e", "7", "2", "n"]):
+                with redirect_stdout(StringIO()):
+                    interactive_review(
+                        [self.candidate], [], self.paths, state, decisions_path
+                    )
+
+            decision = load_review_state(decisions_path)["decisions"]["CAND-EDIT"]
+
+        self.assertEqual(decision["status"], "pending")
+        self.assertEqual(decision["topics"], ["Families"])
+        self.assertEqual(decision["tree_paths"], [self.paths[1]])
+        self.assertEqual(decision["tree_mapping_status"], "mapped")
+        self.assertTrue(has_saved_edits(self.candidate, decision))
+
+    def test_edit_assignments_replace_current_selections(self):
+        output = StringIO()
+        with patch("builtins.input", side_effect=["1,5", "1"]):
+            with redirect_stdout(output):
+                topics, tree_paths = prompt_edit(
+                    ["Families"], [self.paths[1]], self.paths
+                )
+
+        self.assertEqual(topics, ["Students", "Enrollment"])
+        self.assertEqual(tree_paths, [self.paths[0]])
+        self.assertIn("REPLACE", output.getvalue())
+        self.assertIn("7. Families", output.getvalue())
+        self.assertIn("2. {}".format(self.paths[1]), output.getvalue())
+
+    def test_resumed_pending_edit_displays_saved_assignments_and_is_filterable(self):
+        candidate = dict(self.candidate)
+        candidate["candidate_id"] = "CAND-RESUME"
+        decision = {
+            "candidate_id": "CAND-RESUME",
+            "status": "pending",
+            "source_provenance": {"source_url": candidate["source_url"]},
+            "topics": ["Families"],
+            "tree_paths": [self.paths[1]],
+            "tree_mapping_status": "mapped",
+            "updated_at_utc": "2026-01-01T00:00:00+00:00",
+        }
+        state = {"schema_version": "1.0", "decisions": {"CAND-RESUME": decision}}
+        priorities = {
+            "CAND-RESUME": {
+                "tier": "P2",
+                "score": 25,
+                "suggested_unmapped_tree_paths": [],
+                "manual_classification": False,
+            }
+        }
+        selected = filter_and_sort_candidates(
+            [candidate],
+            priorities,
+            sort_by="candidate-id",
+            edited_pending=True,
+            decisions=state["decisions"],
+        )
+        self.assertEqual(selected, [candidate])
+        self.assertTrue(parse_args(["--edited-pending"]).edited_pending)
+
+        output = StringIO()
+        with tempfile.TemporaryDirectory() as directory:
+            decisions_path = Path(directory) / "review_decisions.json"
+            with patch("builtins.input", side_effect=["q"]):
+                with redirect_stdout(output):
+                    interactive_review(
+                        [candidate], [], self.paths, state, decisions_path
+                    )
+
+        rendered = output.getvalue()
+        self.assertIn("Selected broad topics (saved edits): Families", rendered)
+        self.assertIn(
+            "Selected tree paths (saved edits): {}".format(self.paths[1]), rendered
+        )
+        self.assertNotIn(
+            "Selected broad topics (generated suggestions): Students", rendered
+        )
+        self.assertEqual(state["decisions"]["CAND-RESUME"], decision)
+
+    def test_revisiting_edit_preserves_other_saved_decisions_and_timestamps(self):
+        candidate = dict(self.candidate)
+        candidate["suggested_tree_paths"] = [self.paths[0]]
+        decisions = {}
+        for index in range(7):
+            candidate_id = "CAND-APPROVED-{}".format(index)
+            decisions[candidate_id] = {
+                "candidate_id": candidate_id,
+                "status": "approved",
+                "source_provenance": {"source_url": "https://example.test/{}".format(index)},
+                "topics": ["Students"],
+                "tree_paths": [self.paths[0]],
+                "updated_at_utc": "2026-01-01T00:00:00+00:00",
+            }
+        for index in range(2):
+            candidate_id = "CAND-PENDING-{}".format(index)
+            decisions[candidate_id] = {
+                "candidate_id": candidate_id,
+                "status": "pending",
+                "source_provenance": {"source_url": "https://example.test/pending-{}".format(index)},
+                "topics": ["Students"],
+                "tree_paths": [self.paths[0]],
+                "updated_at_utc": "2026-01-02T00:00:00+00:00",
+            }
+        original_target = {
+            "candidate_id": candidate["candidate_id"],
+            "status": "pending",
+            "source_provenance": {
+                "title": "Previously reviewed handbook",
+                "source_url": candidate["source_url"],
+                "source_partition": "school-a",
+            },
+            "topics": ["Families"],
+            "tree_paths": [self.paths[1]],
+            "tree_mapping_status": "mapped",
+            "updated_at_utc": "2026-01-03T00:00:00+00:00",
+        }
+        decisions[candidate["candidate_id"]] = original_target
+        original_decisions = deepcopy(decisions)
+        state = {"schema_version": "1.0", "decisions": decisions}
+
+        with tempfile.TemporaryDirectory() as directory:
+            decisions_path = Path(directory) / "review_decisions.json"
+            with patch("builtins.input", side_effect=["e", "1", "1", "n"]):
+                with redirect_stdout(StringIO()):
+                    interactive_review(
+                        [candidate], [], self.paths, state, decisions_path
+                    )
+            saved = load_review_state(decisions_path)["decisions"]
+
+        for candidate_id, original in original_decisions.items():
+            if candidate_id != candidate["candidate_id"]:
+                self.assertEqual(saved[candidate_id], original)
+        updated = saved[candidate["candidate_id"]]
+        self.assertEqual(updated["status"], "pending")
+        self.assertEqual(updated["source_provenance"], original_target["source_provenance"])
+        self.assertNotEqual(updated["updated_at_utc"], original_target["updated_at_utc"])
+        self.assertEqual(updated["topics"], ["Students"])
+        self.assertEqual(updated["tree_paths"], [self.paths[0]])
+
+    def test_edit_then_approve_does_not_bypass_access_confirmation(self):
+        state = {"schema_version": "1.0", "decisions": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            decisions_path = Path(directory) / "review_decisions.json"
+            with patch("builtins.input", side_effect=["e", "7", "2", "y", "n"]):
+                with redirect_stdout(StringIO()):
+                    interactive_review(
+                        [self.candidate], [], self.paths, state, decisions_path
+                    )
+
+            decision = load_review_state(decisions_path)["decisions"]["CAND-EDIT"]
+
+        self.assertEqual(decision["status"], "pending")
+        self.assertEqual(decision["topics"], ["Families"])
+        self.assertEqual(decision["tree_paths"], [self.paths[1]])
 
 
 class ReviewValidationTests(unittest.TestCase):
