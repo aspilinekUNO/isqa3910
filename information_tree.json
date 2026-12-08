@@ -80,7 +80,7 @@
             },
             {
               "label": "Benefits enrollment",
-              "resource_ids": [],
+              "resource_ids": ["HR-001"],
               "coverage": "needs_source_mapping"
             },
             {
@@ -130,7 +130,7 @@
             },
             {
               "label": "HR contacts",
-              "resource_ids": [],
+              "resource_ids": ["MPS-ADD-065"],
               "coverage": "needs_source_mapping"
             }
           ]
@@ -164,7 +164,9 @@
             },
             {
               "label": "Licensure and certification",
-              "resource_ids": [],
+              "resource_ids": [
+                "CAND-AE779224CA496A661704317D2FC2E06621C8FAE1A9E8B6B8AFD2AB9A8DA9A1F4"
+              ],
               "coverage": "needs_source_mapping"
             },
             {
