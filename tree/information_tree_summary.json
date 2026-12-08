@@ -1,0 +1,50 @@
+{
+  "manifest_rows": 14185,
+  "unique_resources": 13837,
+  "duplicate_url_rows_removed": 348,
+  "by_scope": {
+    "Single school/program": 5098,
+    "District": 3430,
+    "District/shared resource": 5213,
+    "Unassigned": 96
+  },
+  "by_resource_type": {
+    "Web page/direct link": 7771,
+    "Google Drive document": 4803,
+    "Calendar": 96,
+    "Image/media resource": 43,
+    "PDF": 1108,
+    "Microsoft Office document": 12,
+    "Directory/contact listing": 4
+  },
+  "by_category": {
+    "About & Leadership": 3708,
+    "Forms & Documents": 1416,
+    "News & Communications": 594,
+    "Other / Unclassified": 3272,
+    "Programs & Support": 1054,
+    "Staff & Directory": 498,
+    "Students & Families": 1324,
+    "Academics & Curriculum": 668,
+    "Policies & Governance": 596,
+    "Activities & Athletics": 529,
+    "Operations & Services": 178
+  },
+  "by_intent": {
+    "learn about a school or program": 899,
+    "contact someone": 2625,
+    "access a document or download": 1932,
+    "complete a task or application": 826,
+    "find a date or event": 528,
+    "locate general information": 5490,
+    "read a policy or requirement": 272,
+    "find news or an update": 262,
+    "get student or family support": 248,
+    "find academic information": 358,
+    "find activities or athletics": 397
+  },
+  "limitations": [
+    "Descriptions and intent are inferred from manifest title, URL, and source type.",
+    "For content-grounded summaries and richer keywords, rerun with the files referenced by local_path available under the snapshot root."
+  ]
+}
