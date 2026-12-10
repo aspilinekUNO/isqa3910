@@ -630,7 +630,10 @@ for u, r in best.items():
     )
 
     # Override categories for known website structures.
-    if host == 'boardrecordings.mpsomaha.org':
+    if re.match(r'^\d{4}(?:\.\d+)*\s*:', title):
+        cat = 'Policies & Governance'
+
+    elif host == 'boardrecordings.mpsomaha.org':
         cat = 'Policies & Governance'
 
     elif host.endswith('.mpsomaha.org'):
@@ -653,7 +656,10 @@ for u, r in best.items():
     )
 
     # Override subcategories where appropriate.
-    if host == 'boardrecordings.mpsomaha.org':
+    if re.match(r'^\d{4}(?:\.\d+)*\s*:', title):
+        subcat = 'Policies'
+
+    elif host == 'boardrecordings.mpsomaha.org':
         subcat = 'Board of Education'
 
     elif cat == 'Other / Unclassified':
