@@ -16,7 +16,7 @@ Staff can rate the tool in every way they interact with it:
 | Search returns no match | Star form on the "no match" reply (`resource_id = SEARCH-NO-MATCH`, question saved); shown on the dashboard under **Unanswered questions** |
 | Clicking any Information Tree link | Star form appears in the chat (`access_method = tree`) |
 
-Every sidebar link in `frontend/index.html` has a `data-resource-id`. When adding a link, add a matching entry to `resource_catalog.json` (or reuse an ID from `mps_resources.json`) and run `python -m pytest test_feedback.py`; the test fails if any sidebar link cannot be rated.
+Every sidebar link in `frontend/index.html` has a `data-resource-id`. When adding a link, add a matching entry to `resource_catalog.json` (or reuse an ID from `mps_resources.json`) and run `python -m pytest tests/test_feedback.py -q`; the test fails if any sidebar link cannot be rated.
 
 ## Start locally
 
@@ -34,7 +34,7 @@ On Windows PowerShell use `Copy-Item .env.example .env`. `.env` is ignored by Gi
 - Admin interface: `http://localhost:8000/api/admin`
 - Basic health: `http://localhost:8000/api/health`
 - Feedback API: `POST /api/feedback` with `resource_id`, `rating`, `comment`, `access_method`, optional `query`.
-- Tests: `python -m pip install pytest httpx` then `python -m pytest test_feedback.py -q`
+- Tests: `python -m pip install pytest httpx` then `python -m pytest tests/test_feedback.py -q`
 
 ## Azure App Service (deploy from GitHub)
 

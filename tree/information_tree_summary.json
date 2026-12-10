@@ -1,0 +1,68 @@
+{
+  "manifest_rows": 14185,
+  "unique_resources": 13716,
+  "duplicate_url_rows_removed": 348,
+  "blank_url_rows_removed": 0,
+  "excluded_resources": 121,
+  "excluded_by_reason": {
+    "Generic search page": 36,
+    "Generated library browsing results": 63,
+    "Unavailable resource": 21,
+    "Connection error": 1
+  },
+  "by_scope": {
+    "Single school/program": 5865,
+    "District": 3544,
+    "District/shared resource": 4307
+  },
+  "by_resource_type": {
+    "Web page/direct link": 7650,
+    "Google Drive document": 4803,
+    "Calendar": 96,
+    "Image/media resource": 43,
+    "PDF": 1108,
+    "Directory/contact listing": 4,
+    "Microsoft Office document": 12
+  },
+  "by_category": {
+    "About & Leadership": 584,
+    "Academics & Curriculum": 1436,
+    "Activities & Athletics": 727,
+    "News & Communications": 600,
+    "Other / Unclassified": 3153,
+    "Staff & Directory": 3159,
+    "Students & Families": 1005,
+    "Policies & Governance": 2064,
+    "Programs & Support": 323,
+    "Forms & Documents": 520,
+    "Operations & Services": 145
+  },
+  "by_intent": {
+    "contact someone": 3154,
+    "learn about a school or program": 439,
+    "access a document or download": 560,
+    "find academic information": 1271,
+    "find activities or athletics": 649,
+    "find a date or event": 394,
+    "locate general information": 3078,
+    "read a policy or requirement": 1347,
+    "find student or family information": 657,
+    "complete a task or application": 427,
+    "find school supply information": 53,
+    "find school hours or attendance information": 39,
+    "get student or family support": 299,
+    "find news or an update": 307,
+    "find meal or menu information": 51,
+    "find employee benefits": 53,
+    "find staff information": 56,
+    "find district services": 47,
+    "find transportation information": 8,
+    "find board meeting information": 812,
+    "find employment information": 11,
+    "access an online portal": 4
+  },
+  "limitations": [
+    "Descriptions and intent are inferred from manifest title, URL, and source type.",
+    "For content-grounded summaries and richer keywords, rerun with the files referenced by local_path available under the snapshot root."
+  ]
+}

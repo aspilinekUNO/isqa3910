@@ -1,67 +1,139 @@
-# MPS Information Retrieval Prototype
+# MPS Information Retrieval System
 
-Student project developing an information retrieval system for Millard Public Schools. The goal is to help MPS staff find relevant district resources through a simple question-based interface.
+A student-developed information retrieval system for Millard Public Schools (MPS). The application is designed to help MPS staff locate relevant school and district resources through natural-language searches and structured information browsing.
+
+The system directs users to existing MPS resources rather than generating answers to their questions.
 
 ## Current Progress
 
-- Developed and tested an initial Python web crawler.
-- Confirmed that the live MPS website blocks standard automated requests with an HTTP `403` response.
-- Obtained a local parsed snapshot of MPS website content for development and testing.
-- Developed a TF-IDF retrieval prototype capable of searching the parsed MPS document collection.
-- Developed an initial curated MPS information tree containing resource categories, subcategories, descriptions, keywords, staff intents, and source URLs.
-- Implemented information-tree search using natural-language user queries.
-- Created a FastAPI backend and static JavaScript/HTML/CSS frontend.
-- Connected the frontend to the retrieval backend through `/api/search`.
-- Search results display ranked MPS resources with descriptions and links to the original sources.
+- Obtained a local parsed snapshot of MPS website content.
+- Constructed a hierarchical information tree containing 13,716 unique resources.
+- Standardized school names and district resource associations.
+- Developed topic categories, subcategories, keywords, descriptions, and inferred search intents.
+- Removed duplicate URLs and identified low-value resources.
+- Conducted targeted manual classification review and structural validation.
+- Implemented TF-IDF and semantic search using Python.
+- Developed a FastAPI backend and JavaScript/HTML/CSS frontend.
+- Connected the frontend to the existing retrieval backend.
+- Implemented a search feedback mechanism and administrator dashboard prototype.
 
-## Current Architecture
+The expanded information tree is complete for initial release. Integration of the new tree with the existing search functionality and frontend is in progress.
 
-```text
-User Question
-     ↓
-Web Interface
-     ↓
-FastAPI /api/search
-     ↓
-Information Tree Search
-     ↓
-Curated MPS Resources
-     ↓
-Ranked Results
-     ↓
-Original MPS Resource Links
+## Architecture
+
+The application consists of four primary components:
+
+- **Frontend:** Provides the user interface for searching, filtering, browsing resources, and submitting feedback.
+- **Backend:** Uses FastAPI to handle application requests and communicate with the retrieval system.
+- **Search Engine:** Uses keyword-based and semantic similarity methods to identify relevant resources.
+- **Information Tree:** Organizes MPS resources by school or district, category, and subcategory.
+
+The intended retrieval workflow is:
+
+User Query → Web Interface → FastAPI Backend → Information Tree Retrieval → Ranked Results → Original MPS Resource Links
+
+The existing application currently uses the earlier curated resource collection while integration with the expanded information tree is completed.
+
+## Information Tree
+
+The information tree is constructed from a local MPS resource manifest using `construct-tree.py`.
+
+The current tree contains 13,716 unique resources organized into the following hierarchy:
+
+- School, district, or shared resources
+  - Category
+    - Subcategory
+      - Individual resources
+
+### Resource Categories
+
+- About & Leadership
+- Academics & Curriculum
+- Activities & Athletics
+- Forms & Documents
+- News & Communications
+- Operations & Services
+- Policies & Governance
+- Programs & Support
+- Staff & Directory
+- Students & Families
+- Other / Unclassified
+
+Each resource contains a unique identifier, title, original source URL, school or district association, category, subcategory, resource type, description, keywords, and inferred search intent.
+
+Resources that cannot be confidently classified are retained under Other / Unclassified rather than removed.
+
+### Tree Construction
+
+The construction process includes:
+
+1. Reading the resource manifest.
+2. Removing duplicate URLs.
+3. Standardizing school and district associations.
+4. Identifying and excluding low-value resources.
+5. Assigning categories and subcategories using title and URL-based classification rules.
+6. Generating searchable metadata.
+7. Constructing the hierarchical information tree.
+8. Exporting the catalog, tree, and construction statistics.
+
+To regenerate the information tree, run the following command from the repository root:
+
+```bash
+python construct-tree.py
 ```
 
-The project also contains a larger parsed MPS document collection that can be searched separately. Future work will investigate combining the curated information tree with full-document retrieval.
+The construction script requires the original resource manifest and `data/schools.csv`.
+
+### Generated Files
+
+The construction script generates the following files in the `tree/` directory:
+
+| File | Purpose |
+|---|---|
+| `information_catalog.csv` | Resource catalog for manual review and maintenance |
+| `information_catalog.jsonl` | Structured resource catalog for retrieval |
+| `information_tree.json` | Hierarchical representation of MPS resources |
+| `information_tree_summary.json` | Construction and classification statistics |
+| `excluded_resources.csv` | Record of intentionally excluded resources |
+
+Generated files should be updated through the construction script rather than edited directly.
 
 ## Data Sources
 
-### Curated Information Tree
+The project uses a local parsed snapshot of MPS website content, including webpages, Google Drive documents, PDFs, calendars, Office documents, and other resources.
 
-`mps_resources.json` contains curated MPS resources with fields such as:
+The original parsed dataset is excluded from Git. The generated information tree and resource catalog are maintained separately.
 
-- Category and subcategory
-- Resource name and type
-- Description
-- Search keywords
-- Staff intent
-- Original source URL
+The project also contains a legacy web crawler developed during early prototyping. Development shifted to the provided local snapshot after automated requests to the live MPS website returned HTTP 403 responses.
 
-`mps_data.py` provides helper functions for reading and using this resource data.
+## Search
 
-### Parsed MPS Content
+The existing retrieval system uses:
 
-A local parsed-content export contains MPS webpages, Google Drive content, PDFs, calendars, Office documents, and other resources.
+- TF-IDF keyword matching
+- Cosine similarity
+- SentenceTransformer semantic similarity
+- Topic-based ranking
+- Query safety checks
 
-The dataset is used locally and is excluded from Git.
+Search results provide relevant resource names, descriptions, and links to their original sources. Generative AI is not required for resource retrieval.
 
-### Legacy Web Crawler
+Example search queries include:
 
-`crawler.py` was developed during early prototyping to investigate website ingestion. It successfully crawls websites that permit normal automated requests. Direct requests to the live MPS website currently return HTTP `403`, so development has shifted to the provided local MPS content snapshot.
+- Where can I find information about my employee benefits?
+- How do I reset my MPS account password?
+- How do I report a student's absence?
+- Where can I find professional development opportunities?
+- What is the district's policy on student technology use?
+- How do I report a bullying incident?
+- Where can I find the administrative calendar?
+- How do I request technical support?
+
+These queries represent common staff information needs and serve as examples for evaluating retrieval from the expanded information tree.
 
 ## Setup
 
-Create a virtual environment.
+Create and activate a Python virtual environment.
 
 ### Windows
 
@@ -83,94 +155,89 @@ Install project dependencies:
 python -m pip install -r requirements.txt
 ```
 
-Run the FastAPI app:
+Run the FastAPI application from the repository root:
 
 ```bash
 uvicorn backend.app.main:app --reload
 ```
 
-Open the application:
+Open the application at:
 
 ```text
 http://localhost:8000
 ```
 
-FastAPI API documentation is available at:
+Additional endpoints:
 
-```text
-http://localhost:8000/docs
-```
-
-The backend health endpoint is available at:
-
-```text
-http://localhost:8000/api/health
-```
+| Endpoint | Purpose |
+|---|---|
+| `/docs` | FastAPI API documentation |
+| `/api/health` | Backend health check |
+| `/api/search` | Resource retrieval |
+| `/api/information-tree` | Information tree browsing |
+| `/api/admin` | Administrator dashboard |
 
 ## Project Structure
 
+Key project files and directories include:
+
 ```text
 isqa3910/
-├── backend/
-│   ├── app/
-│   │   ├── __init__.py
-│   │   └── main.py
-├── frontend/
-│   ├── assets/
-│   ├── app.js
-│   ├── index.html
-│   └── styles.css
-├── crawler.py
-├── mps_data.py
-├── mps_resources.json
-├── search.py
-├── README.md
-├── requirements.txt
-└── .gitignore
+├── backend/             # FastAPI backend
+├── frontend/            # Application interface
+├── data/                # Source data and school information
+├── tree/                # Generated information tree and catalog
+├── tests/               # Application and retrieval tests
+├── docs/                # Project documentation
+├── construct-tree.py    # Information tree construction
+├── crawler.py           # Legacy web crawler
+├── mps_data.py          # Resource loading utilities
+├── search.py            # Resource retrieval logic
+├── topics.py            # Topic matching and ranking
+├── search_tests.json    # Search regression test data
+├── requirements.txt    # Python dependencies
+└── README.md
 ```
 
-## Search
+## Testing
 
-The current application searches the curated information tree and returns the MPS resources that most closely match the user's question.
+Run the pytest suite from the repository root:
 
-Example queries include:
+```bash
+python -m pytest tests/ -q
+```
 
-- `Where can I find employee benefits?`
-- `I need help with my computer`
-- `I need the sports physical form`
-- `Where is the administrative calendar?`
+Run the standalone search regression script:
 
-The retrieval system currently uses TF-IDF and cosine similarity to rank resources. Generative AI is not currently required for resource retrieval.
+```bash
+python tests/test_search.py
+```
 
-## Planned Work
+The information tree has been structurally validated for resource uniqueness, hierarchy consistency, branch counts, and consistency between the generated catalog and tree.
 
-- Expand the curated information tree with additional MPS resources.
-- Test retrieval against realistic staff questions.
-- Improve handling of low-confidence or ambiguous searches.
-- Integrate information-tree retrieval with the larger parsed MPS document collection.
-- Improve retrieval from long documents through section/chunk-based indexing.
-- Determine how source authority and resource scope should affect ranking.
-- Continue accessibility and usability testing.
-- Refine the interface and prepare project documentation for MPS handoff.
+Search relevance and frontend integration with the expanded catalog require additional testing.
 
-## test_search.py
-A test file for return accuracy and relevance
+## Administrator Feedback
 
-Baseline:
-Overall:    8/13
-Supported:  6/6
-Irrelevant: 2/7
+Search results include an optional feedback mechanism. The administrator dashboard is available at `/api/admin` and requires server-configured credentials.
 
-TF-IDF intent gate:
-Overall:    8/13
-Supported:  5/6
-Irrelevant: 3/7
+See [MPS Administrator Handoff Documentation](docs/MPS_ADMIN_HANDOFF.md) for setup, dashboard access, data handling, and additional limitations.
 
-Semantic:
-Overall:    12/13 passed
-Supported:  5/6 passed
-Irrelevant: 7/7 passed
+## Known Limitations
 
-## Administrator feedback prototype
+- Resource classifications are primarily derived from manifest titles and URLs.
+- Descriptions and search intents are inferred from metadata rather than full document contents.
+- Some resources remain unclassified or have uncertain school associations.
+- Resource accessibility, currentness, and sharing permissions have not been individually verified for every resource.
+- Structural validation does not guarantee classification accuracy or search relevance.
+- The expanded information tree has not yet been fully integrated into the application.
 
-See [docs/MPS_ADMIN_HANDOFF.md](docs/MPS_ADMIN_HANDOFF.md) for setup, dashboard access, data handling, limitations, and handoff checklist. Staff search results now include an optional feedback form. The administrator page is at `/api/admin` and requires server-configured credentials.
+## Remaining Work
+
+- Integrate the expanded information tree with the search engine.
+- Optimize search index construction and retrieval performance.
+- Implement school and topic filtering using the new resource catalog.
+- Update frontend information tree browsing and search integration.
+- Evaluate retrieval accuracy using realistic staff queries.
+- Complete Azure deployment and end-to-end testing.
+- Finalize project documentation for MPS handoff.

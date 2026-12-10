@@ -24,7 +24,8 @@
                 "MPS-DIRECT-012",
                 "MPS-DIRECT-013",
                 "MPS-DIRECT-015",
-                "MPS-DIRECT-016"
+                "MPS-DIRECT-016",
+                "MPS-ADD-067"
               ],
               "coverage": "mapped"
             },
@@ -40,8 +41,8 @@
               "label": "Employee self-service",
               "resource_ids": [
                 "STAFF-001",
-                "MPS-ADD-020",
-                "MPS-DIRECT-001"
+                "MPS-DIRECT-001",
+                "HR-003"
               ],
               "coverage": "mapped"
             },
@@ -72,21 +73,19 @@
               "label": "Benefits and insurance",
               "resource_ids": [
                 "HR-001",
-                "STAFF-001"
+                "STAFF-001",
+                "CAND-432A91B8F930184A78BF8661C033B24FF628BE199CEA1BDDDDA8E8BFD115ADA8"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Benefits enrollment",
-              "resource_ids": [
-                "HR-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": ["HR-001"],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Payroll and pay statements",
               "resource_ids": [
-                "MPS-ADD-020",
                 "MPS-DIRECT-017"
               ],
               "coverage": "mapped"
@@ -94,26 +93,19 @@
             {
               "label": "Leave and absences",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-ADD-020",
                 "MPS-DIRECT-024"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Employment verification",
-              "resource_ids": [
-                "MPS-ADD-020"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Hiring and onboarding",
-              "resource_ids": [
-                "MPS-ADD-020",
-                "MPS-ADD-065"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Contracts and bargaining",
@@ -122,17 +114,14 @@
             },
             {
               "label": "Retirement",
-              "resource_ids": [
-                "STAFF-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "HR forms and documents",
               "resource_ids": [
                 "HR-002",
                 "MPS-ADD-020",
-                "MPS-ADD-065",
                 "MPS-DIRECT-020",
                 "MPS-DIRECT-021",
                 "MPS-DIRECT-024"
@@ -141,10 +130,8 @@
             },
             {
               "label": "HR contacts",
-              "resource_ids": [
-                "HR-002"
-              ],
-              "coverage": "mapped"
+              "resource_ids": ["MPS-ADD-065"],
+              "coverage": "needs_source_mapping"
             }
           ]
         },
@@ -154,11 +141,10 @@
             {
               "label": "Staff development",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-ADD-020",
                 "MPS-DIRECT-013",
                 "MPS-DIRECT-018",
-                "MPS-DIRECT-019"
+                "MPS-DIRECT-019",
+                "MPS-ADD-029"
               ],
               "coverage": "mapped"
             },
@@ -172,16 +158,16 @@
             {
               "label": "Required training",
               "resource_ids": [
-                "MPS-ADD-029"
+                "MPS-TREE-004"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Licensure and certification",
               "resource_ids": [
-                "STAFF-001"
+                "CAND-AE779224CA496A661704317D2FC2E06621C8FAE1A9E8B6B8AFD2AB9A8DA9A1F4"
               ],
-              "coverage": "mapped"
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Staff evaluation",
@@ -201,8 +187,8 @@
             {
               "label": "Elementary curriculum",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-008"
+                "MPS-DIRECT-008",
+                "CURR-001"
               ],
               "coverage": "mapped"
             },
@@ -219,16 +205,16 @@
             {
               "label": "Math resources",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-008"
+                "MPS-DIRECT-008",
+                "CURR-001"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Science resources",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-015"
+                "MPS-DIRECT-015",
+                "CURR-002"
               ],
               "coverage": "mapped"
             },
@@ -240,16 +226,16 @@
             {
               "label": "Social studies",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-015"
+                "MPS-DIRECT-015",
+                "CURR-002"
               ],
               "coverage": "mapped"
             },
             {
               "label": "World languages",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-015"
+                "MPS-DIRECT-015",
+                "CURR-002"
               ],
               "coverage": "mapped"
             },
@@ -260,18 +246,13 @@
             },
             {
               "label": "Instructional materials",
-              "resource_ids": [
-                "STAFF-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Digital textbooks",
-              "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-015"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             }
           ]
         },
@@ -281,7 +262,6 @@
             {
               "label": "District assessments",
               "resource_ids": [
-                "STAFF-001",
                 "MPS-DIRECT-010",
                 "MPS-DIRECT-016"
               ],
@@ -308,11 +288,8 @@
             },
             {
               "label": "Data reporting",
-              "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-009"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Research requests",
@@ -337,19 +314,16 @@
             {
               "label": "Library services",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-ADD-062"
+                "MPS-ADD-062",
+                "MPS-TREE-005",
+                "LIB-001"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Instructional technology",
-              "resource_ids": [
-                "TECH-002",
-                "STAFF-001",
-                "MPS-DIRECT-012"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Specialized programs",
@@ -371,25 +345,23 @@
             {
               "label": "Technology Help Desk",
               "resource_ids": [
-                "TECH-002",
-                "MPS-DIRECT-005"
+                "MPS-DIRECT-005",
+                "TECH-001"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Submit a support ticket",
               "resource_ids": [
-                "TECH-002",
-                "MPS-DIRECT-005"
+                "MPS-DIRECT-005",
+                "TECH-001"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Device troubleshooting",
-              "resource_ids": [
-                "STAFF-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Account access",
@@ -417,10 +389,11 @@
               "label": "Staff systems",
               "resource_ids": [
                 "STAFF-001",
+                "MPS-DIRECT-001",
+                "MPS-DIRECT-002",
                 "MPS-DIRECT-004",
                 "MPS-DIRECT-006",
-                "MPS-DIRECT-007",
-                "MPS-DIRECT-011"
+                "MPS-DIRECT-007"
               ],
               "coverage": "mapped"
             },
@@ -431,10 +404,8 @@
             },
             {
               "label": "Microsoft 365",
-              "resource_ids": [
-                "STAFF-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "ClassLink",
@@ -459,10 +430,8 @@
             },
             {
               "label": "Data privacy",
-              "resource_ids": [
-                "MPS-DIRECT-012"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             }
           ]
         }
@@ -491,7 +460,8 @@
             {
               "label": "School transfers",
               "resource_ids": [
-                "STU-001"
+                "STU-001",
+                "STU-002"
               ],
               "coverage": "mapped"
             },
@@ -510,7 +480,6 @@
             {
               "label": "Student information systems",
               "resource_ids": [
-                "STAFF-001",
                 "MPS-DIRECT-006"
               ],
               "coverage": "mapped"
@@ -522,22 +491,19 @@
           "topics": [
             {
               "label": "Attendance reporting",
-              "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-007"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Attendance procedures",
-              "resource_ids": [
-                "ATH-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Student conduct",
-              "resource_ids": [],
+              "resource_ids": [
+                "CAND-A1E55F6A88A29C632326C70CC4C9A3895115AB5E92CF79F64B4C23C8CA6F5A74"
+              ],
               "coverage": "needs_source_mapping"
             },
             {
@@ -628,16 +594,14 @@
             },
             {
               "label": "Team schedules",
-              "resource_ids": [
-                "ATH-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Activity forms",
               "resource_ids": [
                 "GEN-001",
-                "ATH-001"
+                "ATH-HUB-001"
               ],
               "coverage": "mapped"
             }
@@ -649,14 +613,17 @@
             {
               "label": "Activity transportation",
               "resource_ids": [
-                "ATH-001"
+                "ATH-002",
+                "ATH-003"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Facility use",
-              "resource_ids": [],
-              "coverage": "needs_source_mapping"
+              "resource_ids": [
+                "ATH-HUB-001"
+              ],
+              "coverage": "mapped"
             },
             {
               "label": "Field trips",
@@ -665,7 +632,12 @@
             },
             {
               "label": "Fine arts activities",
-              "resource_ids": [],
+              "resource_ids": [
+                "CAND-C0ADF01EC4A959B7D3DA71389D1F3ACFF6B1A42000D4C4BA067C27FB5384E5B1",
+                "CAND-6D0DD99C14F990F5DA96BEAB09FC1F42448040D2EDEC6FA9A86E8C0705BC004E",
+                "CAND-1467650665CC6B28A2021307B895C6D0A2DC17A7E4A8E59D6184B83AFF8D2353",
+                "CAND-EEA934E1CCF5572FFCEF3CC1C6B743AD98EDED8BFF6F3C312B022808B15E77EB"
+              ],
               "coverage": "needs_source_mapping"
             },
             {
@@ -685,10 +657,8 @@
           "topics": [
             {
               "label": "Maintenance requests",
-              "resource_ids": [
-                "MPS-ADD-067"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Custodial resources",
@@ -697,10 +667,8 @@
             },
             {
               "label": "Facility reservations",
-              "resource_ids": [
-                "ATH-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Building safety",
@@ -725,7 +693,8 @@
             {
               "label": "Transportation forms",
               "resource_ids": [
-                "ATH-001"
+                "ATH-002",
+                "ATH-003"
               ],
               "coverage": "mapped"
             },
@@ -768,7 +737,8 @@
             {
               "label": "Free/reduced meals",
               "resource_ids": [
-                "FOOD-001"
+                "FOOD-001",
+                "FOOD-002"
               ],
               "coverage": "mapped"
             },
@@ -797,8 +767,8 @@
             {
               "label": "eFinance",
               "resource_ids": [
-                "STAFF-001",
-                "MPS-DIRECT-004"
+                "MPS-DIRECT-004",
+                "FIN-001"
               ],
               "coverage": "mapped"
             },
@@ -825,7 +795,18 @@
             {
               "label": "Board policies",
               "resource_ids": [
-                "POL-001"
+                "POL-001",
+                "CAND-A1E55F6A88A29C632326C70CC4C9A3895115AB5E92CF79F64B4C23C8CA6F5A74",
+                "CAND-FD685C811F833E53078ECA3A837E9C200FE23BD83A177629BA24214326E8A061",
+                "CAND-AE779224CA496A661704317D2FC2E06621C8FAE1A9E8B6B8AFD2AB9A8DA9A1F4",
+                "CAND-392E0E9A983BB1A71B45A921218B8A611386643D2E81D5B9E1A06B3AA21C2D59",
+                "CAND-47277DA65EF1B86601179C4D2321544696CB4C567760E19D3F01E05EC6289ACD",
+                "CAND-7533559F22A6D473D4FC91BAAB974E6F71ABD99A54792DB9DAF469E545442144",
+                "CAND-B46032BE54D4DFC30FE13B3CAEFF06316D6247DC964CC2AA49B150E3F762C2AB",
+                "CAND-BCABEF987B72D8BD533A66AD2FB87CF858932F725C34E4CBDFE9A20CBAD6328A",
+                "CAND-DEC34FD16805A622491B77AD60AEEFF9B4FDECC57C90E191FDE0A7910E84CB53",
+                "CAND-E6A0839CB9E02CF8EE1CAD49F524BC7E7B0911918EB4F30257CAA13774009C3F",
+                "CAND-9C0AFDC109FBF2E6F03F69A267F5CBF47C3BA51DE1710DA48F6E84D9F631F86B"
               ],
               "coverage": "mapped"
             },
@@ -870,28 +851,35 @@
             {
               "label": "Staff forms",
               "resource_ids": [
-                "GEN-001",
                 "HR-002",
-                "MPS-DIRECT-017",
-                "MPS-DIRECT-018",
-                "MPS-DIRECT-019",
+                "MPS-ADD-020",
                 "MPS-DIRECT-020",
                 "MPS-DIRECT-021",
-                "MPS-DIRECT-022"
+                "MPS-DIRECT-024"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Student forms",
               "resource_ids": [
-                "GEN-001"
+                "STU-001",
+                "STU-002"
               ],
               "coverage": "mapped"
             },
             {
               "label": "Handbooks",
               "resource_ids": [
-                "GEN-001"
+                "GEN-001",
+                "MPS-TREE-001",
+                "CAND-1E7774608508A5C4D2F5EFA93BB25FC78D4A111497F419567330EBEA5762B2D3",
+                "CAND-3FC23588273B5CABA3314296B1AEDA1BA477CBC7FF0218469DF6BB4E796FE930",
+                "CAND-5A8EB6C289D42C3FC657BAED992EF8538BA1D90E5A2E23FBD5AA4403E3C5CF26",
+                "CAND-ACDCE67662F1C1A33C5E663D90903201C5227B3949229A339E853B4CBBB73C9D",
+                "CAND-C0ADF01EC4A959B7D3DA71389D1F3ACFF6B1A42000D4C4BA067C27FB5384E5B1",
+                "CAND-0F9FEF867061B7C80FCED2913721E07FC8142BF263EFE67568C0DCA448AE3C3F",
+                "CAND-1467650665CC6B28A2021307B895C6D0A2DC17A7E4A8E59D6184B83AFF8D2353",
+                "CAND-D68C1E0E730863011055FB90CB0155A4505E9CBB371D53C05E673201EC619F7D"
               ],
               "coverage": "mapped"
             },
@@ -909,10 +897,8 @@
           "topics": [
             {
               "label": "Privacy and confidentiality",
-              "resource_ids": [
-                "MPS-DIRECT-012"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Public records",
@@ -956,7 +942,8 @@
             {
               "label": "School hours",
               "resource_ids": [
-                "CAL-001"
+                "CAL-001",
+                "MPS-TREE-006"
               ],
               "coverage": "mapped"
             },
@@ -987,10 +974,8 @@
             },
             {
               "label": "District communications",
-              "resource_ids": [
-                "STAFF-001"
-              ],
-              "coverage": "mapped"
+              "resource_ids": [],
+              "coverage": "needs_source_mapping"
             },
             {
               "label": "Announcements",
@@ -1044,8 +1029,10 @@
           "topics": [
             {
               "label": "Human Resources department",
-              "resource_ids": [],
-              "coverage": "needs_source_mapping"
+              "resource_ids": [
+                "MPS-ADD-065"
+              ],
+              "coverage": "mapped"
             },
             {
               "label": "Technology department",
@@ -1071,13 +1058,17 @@
             },
             {
               "label": "Activities department",
-              "resource_ids": [],
-              "coverage": "needs_source_mapping"
+              "resource_ids": [
+                "ATH-HUB-001"
+              ],
+              "coverage": "mapped"
             },
             {
               "label": "Food Services department",
-              "resource_ids": [],
-              "coverage": "needs_source_mapping"
+              "resource_ids": [
+                "FOOD-001"
+              ],
+              "coverage": "mapped"
             }
           ]
         }

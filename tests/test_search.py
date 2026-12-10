@@ -1,10 +1,15 @@
 import json
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from search import handle_search
 
 
-TEST_FILE = Path(__file__).resolve().with_name("search_tests.json")
+TEST_FILE = ROOT / "search_tests.json"
 
 
 def load_tests():
