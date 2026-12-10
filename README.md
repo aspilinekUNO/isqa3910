@@ -187,7 +187,6 @@ isqa3910/
 ├── frontend/            # Application interface
 ├── data/                # Source data and school information
 ├── tree/                # Generated information tree and catalog
-├── tree_tools/          # Earlier resource review utilities
 ├── tests/               # Application and retrieval tests
 ├── docs/                # Project documentation
 ├── construct-tree.py    # Information tree construction
