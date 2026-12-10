@@ -2,6 +2,6 @@ fastapi==0.115.0
 uvicorn==0.30.6
 pydantic==2.14.2
 scikit-learn==1.7.2
-sentence-transformers==6.3.0
 requests==2.34.2
 beautifulsoup4==4.15.0
+itsdangerous

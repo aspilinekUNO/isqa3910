@@ -2,6 +2,7 @@
 .venv/
 venv/
 env/
+.venv-test/
 
 # Python cache files
 __pycache__/

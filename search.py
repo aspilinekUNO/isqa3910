@@ -1,10 +1,8 @@
-import csv
 import re
-from pathlib import Path
+from functools import lru_cache
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-from sentence_transformers import SentenceTransformer
 
 from mps_data import load_resources
 from topics import TOPIC_BOOST, topic_matches
@@ -14,216 +12,27 @@ from topics import TOPIC_BOOST, topic_matches
 # SETTINGS
 # ---------------------------------------------------------
 
-DATASET_FOLDER = Path("data/MPS_Parsed_Content_2026-10-01")
-MANIFEST_FILE = DATASET_FOLDER / "manifest.csv"
-
-NUMBER_OF_RESULTS = 5
-
 MIN_RESOURCE_SCORE = 0.15
-MIN_INTENT_SCORE = 0.10
-MIN_SEMANTIC_SCORE = 0.40
-semantic_model = SentenceTransformer("all-MiniLM-L6-v2")
+RELATIVE_SCORE_THRESHOLD = 0.40
+SCHOOL_BOOST = 0.08
 
-# ---------------------------------------------------------
-# LOAD THE DATASET
-# ---------------------------------------------------------
-
-def load_documents():
-    """
-    Read manifest.csv and load the corresponding Markdown files.
-
-    Each document keeps:
-    - title
-    - original source URL
-    - source partition
-    - source type
-    - local path
-    - document text
-    """
-
-    documents = []
-
-    print("Loading MPS documents...")
-
-    with open(MANIFEST_FILE, "r", encoding="utf-8-sig") as file:
-        reader = csv.DictReader(file)
-
-        for row in reader:
-
-            relative_path = row["path"]
-            document_path = DATASET_FOLDER / relative_path
-
-            if not document_path.exists():
-                continue
-
-            try:
-                text = document_path.read_text(
-                    encoding="utf-8",
-                    errors="ignore"
-                )
-
-            except OSError:
-                continue
-
-            documents.append({
-                "title": row.get("title", ""),
-                "source_url": row.get("source_url", ""),
-                "source_partition": row.get(
-                    "source_partition",
-                    ""
-                ),
-                "source_type": row.get("source_type", ""),
-                "path": relative_path,
-                "text": text
-            })
-
-    print(f"Loaded {len(documents):,} documents.")
-
-    return documents
-
-
-# ---------------------------------------------------------
-# CLEAN TEXT
-# ---------------------------------------------------------
-
-def clean_text(text):
-    """
-    Perform some very basic cleanup before indexing.
-    """
-
-    # Remove Markdown/YAML punctuation that isn't useful
-    text = re.sub(r"[-#>*`]", " ", text)
-
-    # Replace repeated whitespace with a single space
-    text = re.sub(r"\s+", " ", text)
-
-    return text.strip()
-
-
-# ---------------------------------------------------------
-# BUILD SEARCH INDEX
-# ---------------------------------------------------------
-
-def build_search_index(documents):
-    """
-    Create one searchable string for each document.
-
-    The title is repeated so that title matches receive
-    more weight than ordinary body-text matches.
-    """
-
-    searchable_documents = []
-
-    print("Building search index...")
-
-    for document in documents:
-
-        title = clean_text(document["title"])
-        body = clean_text(document["text"])
-
-        searchable_text = (
-            f"{title} {title} {title} "
-            f"{document['source_partition']} "
-            f"{document['source_type']} "
-            f"{body}"
-        )
-
-        searchable_documents.append(searchable_text)
-
-    vectorizer = TfidfVectorizer(
-        stop_words="english",
-        max_features=50000
-    )
-
-    document_vectors = vectorizer.fit_transform(
-        searchable_documents
-    )
-
-    print("Search index ready.")
-
-    return vectorizer, document_vectors
-
-
-# ---------------------------------------------------------
-# FIND A USEFUL EXCERPT
-# ---------------------------------------------------------
-
-def get_excerpt(text, query, length=350):
-    """
-    Try to show the part of the document containing
-    one of the user's search terms.
-    """
-
-    cleaned = clean_text(text)
-
-    query_words = [
-        word.lower()
-        for word in query.split()
-        if len(word) > 2
-    ]
-
-    lower_text = cleaned.lower()
-
-    position = -1
-
-    for word in query_words:
-        position = lower_text.find(word)
-
-        if position != -1:
-            break
-
-    # If no query word is found, use the beginning
-    if position == -1:
-        position = 0
-
-    start = max(0, position - 100)
-    end = min(len(cleaned), start + length)
-
-    excerpt = cleaned[start:end]
-
-    if start > 0:
-        excerpt = "..." + excerpt
-
-    if end < len(cleaned):
-        excerpt += "..."
-
-    return excerpt
-
-
-# ---------------------------------------------------------
-# SEARCH
-# ---------------------------------------------------------
-
-def search(
-    query,
-    documents,
-    vectorizer,
-    document_vectors
-):
-    """
-    Compare the user's query against every indexed document.
-    """
-
-    query_vector = vectorizer.transform([query])
-
-    scores = cosine_similarity(
-        query_vector,
-        document_vectors
-    )[0]
-
-    ranked_indexes = scores.argsort()[::-1]
-
-    results = []
-
-    for index in ranked_indexes[:NUMBER_OF_RESULTS]:
-
-        results.append({
-            "document": documents[index],
-            "score": scores[index]
-        })
-
-    return results
-
+QUERY_EXPANSIONS = {
+    "technical support": "tech support technology help desk",
+    "tech support": "technical support technology help desk",
+    "computer help": "technology tech support device",
+    "forgot my password": "password reset okta",
+    "password reset": "okta account access",
+    "reset my password": "password reset okta account access",
+    "reset their password": "password reset account access",
+    "reset a password": "password reset account access",
+    "call in sick": "employee absence sick leave",
+    "paycheck": "payroll compensation salary",
+    "vacation": "paid time off leave",
+    "staff training": "professional development",
+    "report bullying": "bullying form reporting",
+    "school supplies": "school supply list",
+    "sign in": "login account access",
+}
 
 def check_query_safety(query):
     """
@@ -359,156 +168,186 @@ def handle_search(query, number_of_results=3):
         "results": results
     }
 
-
-# ---------------------------------------------------------
-# DISPLAY RESULTS
-# ---------------------------------------------------------
-
-def display_results(query, results):
-
-    print()
-    print("=" * 70)
-    print(f'Search results for: "{query}"')
-    print("=" * 70)
-
-    for number, result in enumerate(results, start=1):
-
-        document = result["document"]
-        score = result["score"]
-
-        print()
-        print(f"{number}. {document['title']}")
-        print(f"   Relevance: {score:.3f}")
-
-        print(
-            f"   Source group: "
-            f"{document['source_partition']}"
-        )
-
-        print(
-            f"   Document type: "
-            f"{document['source_type']}"
-        )
-
-        print()
-        print(
-            "   "
-            + get_excerpt(
-                document["text"],
-                query
-            )
-        )
-
-        if document["source_url"]:
-            print()
-            print(
-                f"   Source: "
-                f"{document['source_url']}"
-            )
-
-def search_resources(query, number_of_results=3, topic=None):
-    """
-    Search the curated MPS information tree.
-
-    Returns the resources that best match the user's question.
-    If a topic is selected, resources in that topic's categories are ranked
-    higher (see topics.py). Topics never let an irrelevant resource through.
-    """
-
+@lru_cache(maxsize=1)
+def get_resource_index():
     resources = load_resources()
-    '''
-    intent_texts = [
-        resource.get("staff_intent", "")
-        for resource in resources
-    ]
-    '''
-    semantic_texts = []
-
-    for resource in resources:
-        semantic_text = " ".join([
-            resource.get("resource_name", ""),
-            resource.get("description", ""),
-            resource.get("staff_intent", "")
-        ])
-
-        semantic_texts.append(semantic_text)
-
-    resource_embeddings = semantic_model.encode(
-        semantic_texts,
-        normalize_embeddings=True
-    )
-
-    query_embedding = semantic_model.encode(
-        query,
-        normalize_embeddings=True
-    )
-
-    semantic_scores = resource_embeddings @ query_embedding
 
     searchable_resources = []
 
+    print("Building resource search index...")
+
     for resource in resources:
+        title = resource.get("resource_name", "")
+
         searchable_text = " ".join([
-            resource.get("resource_name", ""),
-            resource.get("resource_name", ""),
-            resource.get("resource_name", ""),
+            title,
+            title,
+            title,
+            resource.get("keywords", ""),
             resource.get("category", ""),
             resource.get("subcategory", ""),
             resource.get("description", ""),
-            resource.get("keywords", ""),
             resource.get("staff_intent", ""),
-            resource.get("resource_type", "")
+            resource.get("scope_name", "")
         ])
 
         searchable_resources.append(searchable_text)
 
     vectorizer = TfidfVectorizer(
-        stop_words="english"
+        stop_words="english",
+        ngram_range=(1, 2),
+        max_features=50000
     )
 
     resource_vectors = vectorizer.fit_transform(
         searchable_resources
     )
-    '''
-    intent_vectorizer = TfidfVectorizer(
-        stop_words="english"
+
+    print(f"Indexed {len(resources):,} resources.")
+
+    return resources, vectorizer, resource_vectors
+
+def school_matches(school, resource):
+    if not school:
+        return True
+
+    if resource["scope"] in {
+        "District",
+        "District/shared resource"
+    }:
+        return True
+
+    return resource["scope_name"] == school
+
+def expand_query(query):
+    expanded = [query]
+    normalized = query.lower()
+
+    for phrase, additional_terms in QUERY_EXPANSIONS.items():
+        pattern = r"\b" + re.escape(phrase) + r"\b"
+
+        if re.search(pattern, normalized):
+            expanded.append(additional_terms)
+
+    return " ".join(expanded)
+
+def is_numbered_policy(resource):
+    title = resource["resource_name"]
+    url = resource["source_url"]
+
+    if "/board/policies/" in url.lower():
+        return True
+
+    if resource["scope"] != "District":
+        return False
+
+    if re.match(r"^(?:19|20)\d{2}\s", title):
+        return False
+
+    return bool(re.match(
+        r"^[1-9]\d{3}(?:\.\d+)*\s*:?\s+",
+        title
+    ))
+
+def get_policy_number(title):
+    match = re.match(
+        r"^(\d{4}(?:\.\d+)*)(?=\s|:|$)",
+        title
     )
 
-    intent_vectors = intent_vectorizer.fit_transform(
-        intent_texts
-    )
-    '''
-    query_vector = vectorizer.transform([query])
-    #intent_query_vector = intent_vectorizer.transform([query])
+    return match.group(1) if match else None
+
+def policy_source_priority(resource):
+    url = resource["source_url"].lower()
+
+    if "/board/policies/" in url:
+        return 3
+
+    if "/book/export/" in url:
+        return 2
+
+    return 1
+
+def deduplicate_policies(candidates):
+    unique = {}
+
+    for resource in candidates:
+        number = get_policy_number(
+            resource["resource_name"]
+        )
+
+        key = number or resource["resource_id"]
+
+        if key not in unique:
+            unique[key] = resource
+
+        elif (
+            policy_source_priority(resource)
+            > policy_source_priority(unique[key])
+        ):
+            unique[key] = resource
+
+    return list(unique.values())
+
+def search_resources(query, number_of_results=3, topic=None, school=None):
+    """
+    Search the expanded MPS resource catalog using TF-IDF.
+    """
+
+    query = query.strip()
+
+    if not query:
+        return []
+
+    resources, vectorizer, resource_vectors = get_resource_index()
+
+    expanded_query = expand_query(query)
+    query_vector = vectorizer.transform([expanded_query])
 
     scores = cosine_similarity(
         query_vector,
         resource_vectors
     )[0]
-    '''
-    intent_scores = cosine_similarity(
-        intent_query_vector,
-        intent_vectors
-    )[0]
-    '''
+
     ranked_indexes = scores.argsort()[::-1]
 
     candidates = []
 
     for index in ranked_indexes:
-
         score = float(scores[index])
-        semantic_score = float(semantic_scores[index])
 
-        # Do not return resources that are not relevant enough.
-        # The topic boost is applied only after this check.
         if score < MIN_RESOURCE_SCORE:
-            continue
-        if semantic_score < MIN_SEMANTIC_SCORE:
             continue
 
         resource = resources[index]
-        matches_topic = topic_matches(topic, resource["category"])
+
+        if not school_matches(school, resource):
+            continue
+
+        numbered_policy = is_numbered_policy(resource)
+
+        if topic == "District Policies":
+            if not numbered_policy:
+                continue
+        else:
+            if numbered_policy:
+                continue
+
+        matches_topic = topic_matches(
+            topic,
+            resource["category"]
+        )
+
+        matches_school = (
+            school is not None
+            and resource["scope_name"] == school
+        )
+
+        ranking_score = (
+            score
+            + (TOPIC_BOOST if matches_topic else 0.0)
+            + (SCHOOL_BOOST if matches_school else 0.0)
+        )
 
         candidates.append({
             "resource_id": resource["resource_id"],
@@ -519,19 +358,46 @@ def search_resources(query, number_of_results=3, topic=None):
             "description": resource["description"],
             "staff_intent": resource["staff_intent"],
             "source_url": resource["source_url"],
+            "scope_name": resource["scope_name"],
             "score": score,
-            "semantic_score": semantic_score,
             "topic_match": matches_topic,
-            "ranking_score": score + (TOPIC_BOOST if matches_topic else 0.0),
+            "ranking_score": ranking_score
         })
 
-    # Re-rank so resources in the selected topic move up; ties keep keyword order.
-    candidates.sort(key=lambda result: result["ranking_score"], reverse=True)
+    if topic == "District Policies":
+        candidates = deduplicate_policies(candidates)
 
-    # Return at most the requested number of relevant resources.
-    results = candidates[:number_of_results]
+    if topic == "District Policies":
+        if re.fullmatch(r"\d{4}(?:\.\d+)*", query):
+            candidates = [
+                resource for resource in candidates
+                if get_policy_number(
+                    resource["resource_name"]
+                ) == query
+            ]
 
-    return results
+    if candidates:
+        best_score = max(
+            resource["score"]
+            for resource in candidates
+        )
+
+        cutoff = max(
+            MIN_RESOURCE_SCORE,
+            best_score * RELATIVE_SCORE_THRESHOLD
+        )
+
+        candidates = [
+            resource for resource in candidates
+            if resource["score"] >= cutoff
+        ]
+
+    candidates.sort(
+        key=lambda result: result["ranking_score"],
+        reverse=True
+    )
+
+    return candidates[:number_of_results]
 
 
 # ---------------------------------------------------------
@@ -559,7 +425,25 @@ def main():
         if not query:
             continue
 
-        results = search_resources(query)
+        allowed, reason = check_query_safety(query)
+
+        if not allowed:
+            print(f"Search blocked: {reason}")
+            continue
+
+        school = input(
+            "School (Enter for all): "
+        ).strip() or None
+
+        topic = input(
+            "Topic (Enter for all): "
+        ).strip() or None
+
+        results = search_resources(query, school=school, topic=topic)
+
+        if not results:
+            print("No relevant resources found.")
+            continue
 
         print()
         print(f'Results for: "{query}"')
@@ -597,6 +481,8 @@ def main():
                 f"   Source: "
                 f"{result['source_url']}"
             )
+
+            print(f"   School: {result['scope_name']}")
 
 
 if __name__ == "__main__":

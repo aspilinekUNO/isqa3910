@@ -108,15 +108,19 @@ The project also contains a legacy web crawler developed during early prototypin
 
 ## Search
 
-The existing retrieval system uses:
+The retrieval system uses:
 
-- TF-IDF keyword matching
+- TF-IDF keyword and phrase matching
 - Cosine similarity
-- SentenceTransformer semantic similarity
+- Cached search indexing
+- Domain-specific query expansion
+- School-based filtering and ranking
 - Topic-based ranking
+- Dedicated district policy retrieval
+- Absolute and relative relevance thresholds
 - Query safety checks
 
-Search results provide relevant resource names, descriptions, and links to their original sources. Generative AI is not required for resource retrieval.
+The search engine operates without pretrained language models or external AI services, reducing deployment requirements and improving resource efficiency.
 
 Example search queries include:
 

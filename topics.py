@@ -11,23 +11,57 @@ data-topic values in frontend/index.html exactly.
 """
 
 TOPIC_CATEGORIES = {
-    "Students": ["Student Services", "Activities & Athletics", "Calendars & Scheduling"],
-    "Academics": ["Teaching & Curriculum", "Calendars & Scheduling"],
-    "Activities & Athletics": ["Activities & Athletics"],
-    "Attendance": ["Student Services", "Calendars & Scheduling"],
-    "Enrollment": ["Student Services"],
-    "Health & Wellness": ["Student Services"],
-    "Families": ["Student Services", "Calendars & Scheduling"],
-    "Staff": ["Human Resources", "Staff Tools", "Technology", "Finance"],
-    "Departments": ["Technology", "Human Resources", "Finance", "Student Services", "General Resources"],
-    "Policies & Forms": ["Policies & Procedures", "Activities & Athletics"],
-    "District Information": ["General Resources", "Calendars & Scheduling", "Policies & Procedures"],
+    "Students": [
+        "Students & Families",
+        "Programs & Support",
+        "Activities & Athletics"
+    ],
+    "Academics": [
+        "Academics & Curriculum"
+    ],
+    "Activities & Athletics": [
+        "Activities & Athletics"
+    ],
+    "Attendance": [
+        "Students & Families",
+        "Policies & Governance"
+    ],
+    "Enrollment": [
+        "Students & Families"
+    ],
+    "Health & Wellness": [
+        "Programs & Support"
+    ],
+    "Families": [
+        "Students & Families",
+        "Programs & Support"
+    ],
+    "Staff": [
+        "Staff & Directory",
+        "Operations & Services"
+    ],
+    "Departments": [
+        "Operations & Services",
+        "Programs & Support",
+        "Staff & Directory"
+    ],
+    "Policies & Forms": [
+        "Policies & Governance",
+        "Forms & Documents"
+    ],
+    "District Information": [
+        "About & Leadership",
+        "Policies & Governance",
+        "News & Communications",
+        "Operations & Services"
+    ],
+    "District Policies": ["Policies & Governance"],
 }
 
 TOPICS = ["General", *TOPIC_CATEGORIES]
 
 # Added to a result's keyword score when its category belongs to the selected topic.
-TOPIC_BOOST = 0.10
+TOPIC_BOOST = 0.05
 
 
 def topic_matches(topic, category):
