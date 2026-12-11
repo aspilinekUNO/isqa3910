@@ -31,6 +31,24 @@ def requires_privacy_review(record):
         for pattern in patterns
     )
 
+def is_numbered_policy(resource):
+    title = resource["resource_name"]
+    url = resource["source_url"]
+
+    if "/board/policies/" in url.lower():
+        return True
+
+    if resource["scope"] != "District":
+        return False
+
+    if re.match(r"^(?:19|20)\d{2}\s", title):
+        return False
+
+    return bool(re.match(
+        r"^[1-9]\d{3}(?:\.\d+)*\s*:?\s+",
+        title
+    ))
+
 @lru_cache(maxsize=1)
 def load_resources():
     """Load and cache the expanded resource catalog."""

@@ -4,7 +4,7 @@ from functools import lru_cache
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-from mps_data import load_resources
+from mps_data import load_resources, is_numbered_policy
 from topics import TOPIC_BOOST, topic_matches
 
 
@@ -230,24 +230,6 @@ def expand_query(query):
             expanded.append(additional_terms)
 
     return " ".join(expanded)
-
-def is_numbered_policy(resource):
-    title = resource["resource_name"]
-    url = resource["source_url"]
-
-    if "/board/policies/" in url.lower():
-        return True
-
-    if resource["scope"] != "District":
-        return False
-
-    if re.match(r"^(?:19|20)\d{2}\s", title):
-        return False
-
-    return bool(re.match(
-        r"^[1-9]\d{3}(?:\.\d+)*\s*:?\s+",
-        title
-    ))
 
 def get_policy_number(title):
     match = re.match(
