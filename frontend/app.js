@@ -553,6 +553,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         category.append(' ', badge);
       }
 
+      const school = document.createElement('div');
+      school.className = 'resource-category';
+      school.textContent = result.scope_name || '';
+
       const description = document.createElement('p');
       description.className = 'resource-description';
       description.textContent = result.description;
@@ -566,6 +570,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       card.appendChild(title);
       card.appendChild(category);
+      card.appendChild(school);
       card.appendChild(description);
       card.appendChild(link);
 
@@ -600,6 +605,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const addAssistantReply = async (question) => {
     // Remember the topic at the moment of the search, even if it is changed later.
     const searchTopic = topicValue();
+    const searchSchool = getSelectedSchool();
     try {
       const response = await fetch('/api/search', {
         method: 'POST',
@@ -609,6 +615,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         body: JSON.stringify({
           query: question,
           topic: searchTopic,
+          school: searchSchool === 'District'
+            ? null
+            : searchSchool,
         })
       });
 
@@ -650,7 +659,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    renderMessage('assistant', 'Hi! Ask me about the selected topic and school, and I’ll summarize the most relevant information.', null);
+    renderMessage('assistant', 'Welcome! Search for MPS staff resources using a question or keywords. Select a school or topic to narrow your results.', null);
   };
 
   const syncTopicSummary = () => {

@@ -11,6 +11,7 @@ data-topic values in frontend/index.html exactly.
 """
 
 TOPIC_CATEGORIES = {
+    "General": [],
     "Students": [
         "Students & Families",
         "Programs & Support",

@@ -35,6 +35,7 @@ app = FastAPI(
 class SearchRequest(BaseModel):
     query: str
     topic: str | None = None
+    school: str | None = None
 
 
 @app.middleware("http")
@@ -321,6 +322,7 @@ def search_mps(
         search_request.query,
         number_of_results=3,
         topic=search_request.topic,
+        school=search_request.school,
     )
 
     return {
