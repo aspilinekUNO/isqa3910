@@ -245,16 +245,73 @@ document.addEventListener('DOMContentLoaded', async () => {
     const label = document.createElement('label');
     label.textContent = labelText;
 
-    const rating = document.createElement('select');
-    rating.required = true;
-    rating.setAttribute('aria-label', 'Star rating');
-    [['', 'Select stars'], ['1', '★ 1'], ['2', '★★ 2'], ['3', '★★★ 3'],
-      ['4', '★★★★ 4'], ['5', '★★★★★ 5']].forEach(([value, text]) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = text;
-      rating.appendChild(option);
+    const rating = document.createElement('input');
+    rating.type = 'hidden';
+    rating.value = '';
+
+    const starGroup = document.createElement('div');
+    starGroup.className = 'star-rating';
+    starGroup.setAttribute('role', 'group');
+    starGroup.setAttribute('aria-label', 'Star rating');
+
+    const ratingText = document.createElement('span');
+    ratingText.className = 'rating-text';
+    ratingText.textContent = 'Select a rating';
+
+    const ratingLabels = [
+      '',
+      'Not helpful',
+      'Slightly helpful',
+      'Somewhat helpful',
+      'Helpful',
+      'Very helpful'
+    ];
+
+    const stars = [];
+
+    const paintStars = (value) => {
+      stars.forEach((star, index) => {
+        star.classList.toggle('selected', index < value);
+      });
+    };
+
+    for (let i = 1; i <= 5; i++) {
+      const star = document.createElement('button');
+
+      star.type = 'button';
+      star.className = 'rating-star';
+      star.textContent = '★';
+
+      star.setAttribute('aria-label', `${i} out of 5 stars`);
+      star.setAttribute('aria-pressed', 'false');
+
+      star.addEventListener('click', () => {
+        rating.value = String(i);
+        ratingText.textContent = ratingLabels[i];
+
+        stars.forEach((button, index) => {
+          button.setAttribute(
+            'aria-pressed',
+            String(index + 1 === i)
+          );
+        });
+
+        paintStars(i);
+      });
+
+      star.addEventListener('mouseenter', () => {
+        paintStars(i);
+      });
+
+      stars.push(star);
+      starGroup.appendChild(star);
+    }
+
+    starGroup.addEventListener('mouseleave', () => {
+      paintStars(Number(rating.value));
     });
+
+    starGroup.appendChild(ratingText);
 
     const comment = document.createElement('textarea');
     comment.maxLength = 1500;
@@ -269,13 +326,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const status = document.createElement('span');
     status.setAttribute('role', 'status');
 
-    form.append(label, rating, comment, submit, status);
+    form.append(label, rating, starGroup, comment, submit, status);
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!rating.value) {
         status.textContent = 'Please choose a star rating.';
-        rating.focus();
+        stars[0].focus();
         return;
       }
       submit.disabled = true;
@@ -515,7 +572,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     bubble.className = 'assistant-card';
 
     const intro = document.createElement('p');
-    intro.textContent = 'I found these resources that may help:';
+    intro.textContent = `I found ${results.length} ${
+      results.length === 1 ? 'resource' : 'resources'
+    } that may help:`;
 
     bubble.appendChild(intro);
 
@@ -529,7 +588,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const title = document.createElement('h3');
       title.className = 'resource-title';
-      title.textContent = result.resource_name;
+
+      const titleLink = document.createElement('a');
+      titleLink.href = result.source_url;
+      titleLink.target = '_blank';
+      titleLink.rel = 'noopener noreferrer';
+      titleLink.textContent = `${result.resource_name} ↗`;
+
+      title.appendChild(titleLink);
 
       const category = document.createElement('div');
       category.className = 'resource-category';
@@ -542,36 +608,47 @@ document.addEventListener('DOMContentLoaded', async () => {
         category.append(' ', badge);
       }
 
-      const school = document.createElement('div');
-      school.className = 'resource-category';
+      const metadata = document.createElement('div');
+      metadata.className = 'resource-metadata';
+
+      const school = document.createElement('span');
       school.textContent = result.scope_name || '';
 
-      const description = document.createElement('p');
-      description.className = 'resource-description';
-      description.textContent = result.description;
+      const type = document.createElement('span');
+      const typeLabels = {
+        'Web page/direct link': 'Webpage',
+        'Google Drive document': 'Google Drive',
+        'Microsoft Office document': 'Office document',
+        'Image/media resource': 'Media',
+        'Directory/contact listing': 'Directory'
+      };
 
-      const link = document.createElement('a');
-      link.className = 'resource-link';
-      link.href = result.source_url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = 'Open Resource ↗';
+      type.textContent =
+        typeLabels[result.resource_type] ||
+        result.resource_type || '';
 
-      card.appendChild(title);
-      card.appendChild(category);
-      card.appendChild(school);
-      card.appendChild(description);
-      card.appendChild(link);
+      metadata.append(school, type);
+      card.append(title, metadata, category);
 
       // Feedback is associated with a stable catalog ID, never with a display title.
       if (result.resource_id) {
-        card.appendChild(createFeedbackForm({
+        const feedback = document.createElement('details');
+        feedback.className = 'resource-feedback';
+
+        const summary = document.createElement('summary');
+        summary.textContent = 'Rate this resource';
+
+        feedback.appendChild(summary);
+
+        feedback.appendChild(createFeedbackForm({
           resourceId: result.resource_id,
           accessMethod: 'search',
           query,
           topic,
           labelText: 'How helpful was finding this resource?',
         }));
+
+        card.appendChild(feedback);
       }
 
       resultsContainer.appendChild(card);
