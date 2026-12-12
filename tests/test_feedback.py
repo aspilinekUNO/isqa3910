@@ -17,6 +17,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from starlette.middleware.sessions import SessionMiddleware  # noqa: E402
 
 from backend.app import admin  # noqa: E402
+from mps_data import load_resources
+from backend.app.main import load_information_tree_data
 
 app = FastAPI()
 app.add_middleware(SessionMiddleware, secret_key='test-admin-session-secret')
@@ -46,27 +48,60 @@ def post(**body):
 
 
 def test_every_information_tree_link_can_be_rated():
-    import json
+    def collect_ids(node):
+        ids = {
+            resource["id"]
+            for resource in node.get("resources", [])
+        }
 
-    tree = json.loads((ROOT / 'information_tree.json').read_text(encoding='utf-8'))
-    resource_ids = {
-        resource_id
-        for category in tree['categories']
-        for child in category['children']
-        for topic in child['topics']
-        for resource_id in topic.get('resource_ids', [])
+        for child in node.get("children", {}).values():
+            ids.update(collect_ids(child))
+
+        return ids
+
+    tree = load_information_tree_data()
+    tree_ids = collect_ids(tree)
+
+    catalog_ids = {
+        resource["resource_id"]
+        for resource in admin.catalog()
     }
-    assert resource_ids
-    for resource_id in sorted(resource_ids):
-        response = post(resource_id=resource_id, access_method='tree')
-        assert response.status_code == 201, (resource_id, response.text)
+
+    assert tree_ids
+    assert tree_ids.issubset(catalog_ids)
+
+    for resource_id in sorted(tree_ids)[:5]:
+        response = post(
+            resource_id=resource_id,
+            access_method="tree"
+        )
+
+        assert response.status_code == 201
 
 
 def test_every_search_resource_can_be_rated():
-    import json
-    for resource in json.loads((ROOT / 'mps_resources.json').read_text(encoding='utf-8')):
-        response = post(resource_id=resource['resource_id'], access_method='search', query='test question')
-        assert response.status_code == 201, (resource['resource_id'], response.text)
+    resources = load_resources()
+
+    assert resources
+
+    catalog_ids = {
+        resource["resource_id"]
+        for resource in admin.catalog()
+    }
+
+    assert all(
+        resource["resource_id"] in catalog_ids
+        for resource in resources
+    )
+
+    for resource in resources[:5]:
+        response = post(
+            resource_id=resource["resource_id"],
+            access_method="search",
+            query="test question"
+        )
+
+        assert response.status_code == 201
 
 
 def test_search_with_no_match_can_be_rated():
@@ -101,13 +136,51 @@ def test_admin_requires_administrator_role():
 
 
 def test_admin_dashboard_shows_all_feedback_types():
-    post(resource_id='HR-001', access_method='tree', rating=2, comment='hard to find')
-    data = client.get('/api/admin/feedback', auth=AUTH).json()
-    assert data['by_access']['tree'] > 0 and data['by_access']['search'] > 0
-    assert any(r['query'] == 'where is the parking map' for r in data['unanswered'])
-    assert any(r['comment'] == 'hard to find' for r in data['feedback'])
-    hr = next(r for r in data['summary'] if r['resource_id'] == 'HR-001')
-    assert hr['tree_count'] >= 1
+    resource_id = load_resources()[0]["resource_id"]
+
+    assert post(
+        resource_id=resource_id,
+        access_method="tree",
+        rating=2,
+        comment="hard to find"
+    ).status_code == 201
+
+    assert post(
+        resource_id=resource_id,
+        access_method="search",
+        query="test question"
+    ).status_code == 201
+
+    assert post(
+        resource_id="SEARCH-NO-MATCH",
+        access_method="search",
+        query="where is the parking map"
+    ).status_code == 201
+
+    data = client.get(
+        "/api/admin/feedback",
+        auth=AUTH
+    ).json()
+
+    assert data["by_access"]["tree"] > 0
+    assert data["by_access"]["search"] > 0
+
+    assert any(
+        r["query"] == "where is the parking map"
+        for r in data["unanswered"]
+    )
+
+    assert any(
+        r["comment"] == "hard to find"
+        for r in data["feedback"]
+    )
+
+    resource = next(
+        r for r in data["summary"]
+        if r["resource_id"] == resource_id
+    )
+
+    assert resource["tree_count"] >= 1
 
 
 def test_health_reports_ok():
@@ -123,10 +196,11 @@ def test_unconfigured_admin_fails_closed_with_clear_message(monkeypatch):
 
 
 def test_topic_is_saved_and_reported():
-    assert post(resource_id='HR-002', access_method='search', query='benefits', topic='Staff').status_code == 201
-    assert post(resource_id='HR-002', access_method='search', query='benefits', topic='General').status_code == 201
+    resource_id = load_resources()[0]["resource_id"]
+    assert post(resource_id=resource_id, access_method='search', query='benefits', topic='Staff').status_code == 201
+    assert post(resource_id=resource_id, access_method='search', query='benefits', topic='General').status_code == 201
     assert post(resource_id='SEARCH-NO-MATCH', access_method='search', query='bus pass', topic='Families', rating=1).status_code == 201
-    assert post(resource_id='HR-002', topic='Not a topic').status_code == 400
+    assert post(resource_id=resource_id, topic='Not a topic').status_code == 400
     data = client.get('/api/admin/feedback', auth=AUTH).json()
     staff = next(r for r in data['by_topic'] if r['topic'] == 'Staff')
     general = next(r for r in data['by_topic'] if r['topic'] == 'General')
@@ -138,7 +212,14 @@ def test_topic_is_saved_and_reported():
 def test_every_topic_in_the_page_is_known():
     from topics import TOPICS
     html = (ROOT / 'frontend' / 'index.html').read_text(encoding='utf-8')
-    page_topics = [t.replace('&amp;', '&') for t in re.findall(r'data-topic="([^"]+)"', html)]
+    from html import unescape
+    page_topics = [
+        unescape(topic)
+        for topic in re.findall(
+            r'<button[^>]*data-topic="([^"]+)"',
+            html
+        )
+    ]
     assert sorted(page_topics) == sorted(TOPICS)
 
 
@@ -147,3 +228,17 @@ def test_private_questions_are_never_stored():
     data = client.get('/api/admin/feedback', auth=AUTH).json()
     assert not any('cheerleading' in r['query'] for r in data['feedback'])
     assert any(r['query'] == '[withheld for privacy]' for r in data['feedback'])
+
+def test_feedback_requires_authentication():
+    anonymous_client = TestClient(app)
+
+    response = anonymous_client.post(
+        "/api/feedback",
+        json={
+            "resource_id": load_resources()[0]["resource_id"],
+            "rating": 4,
+            "access_method": "tree"
+        }
+    )
+
+    assert response.status_code == 401

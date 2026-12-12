@@ -32,3 +32,17 @@ resource_candidate_discovery_output/
 runtime/
 *.sqlite3
 *.db
+
+# Testing and coverage artifacts
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# SQLite temporary files
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db-wal
+*.db-shm
+*.db-journal

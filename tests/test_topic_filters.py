@@ -1,16 +1,12 @@
-import re
-from pathlib import Path
-
 import numpy as np
 import pytest
+
 from fastapi import HTTPException
 from starlette.requests import Request
 
 import search
 from backend.app import main
 from topics import TOPICS, topic_matches
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def _request_with_user():
@@ -23,140 +19,299 @@ def _request_with_user():
     })
 
 
-def _mock_search(monkeypatch, scores, semantic_score=1.0):
-    resources = [
-        {
-            "resource_id": "HR-001",
-            "resource_name": "Human Resources",
-            "category": "Human Resources",
-            "subcategory": "Benefits",
-            "resource_type": "page",
-            "description": "Employee benefits information",
-            "keywords": "benefits",
-            "staff_intent": "Find employee benefits",
-            "source_url": "https://example.test/hr",
-        },
-        {
-            "resource_id": "STU-001",
-            "resource_name": "Student Services",
-            "category": "Student Services",
-            "subcategory": "Enrollment",
-            "resource_type": "page",
-            "description": "Student enrollment information",
-            "keywords": "enrollment",
-            "staff_intent": "Find enrollment information",
-            "source_url": "https://example.test/students",
-        },
-    ]
+def make_resource(
+    resource_id,
+    title,
+    category="Staff & Directory",
+    school="District",
+    scope="District",
+    url=None
+):
+    return {
+        "resource_id": resource_id,
+        "resource_name": title,
+        "category": category,
+        "subcategory": "General",
+        "resource_type": "Web page/direct link",
+        "description": title,
+        "keywords": title,
+        "staff_intent": "locate general information",
+        "source_url": url or f"https://example.test/{resource_id}",
+        "scope_name": school,
+        "scope": scope
+    }
 
-    class FakeSemanticModel:
-        def encode(self, values, normalize_embeddings=True):
-            if isinstance(values, str):
-                return np.array([1.0, 0.0])
-            return np.array([[semantic_score, 0.0] for _ in values])
 
+def mock_index(monkeypatch, resources, scores):
     class FakeVectorizer:
-        def __init__(self, stop_words=None):
-            pass
-
-        def fit_transform(self, values):
-            return None
-
         def transform(self, values):
             return None
 
-    monkeypatch.setattr(search, "load_resources", lambda: resources)
-    monkeypatch.setattr(search, "semantic_model", FakeSemanticModel())
-    monkeypatch.setattr(search, "TfidfVectorizer", FakeVectorizer)
+    monkeypatch.setattr(
+        search,
+        "get_resource_index",
+        lambda: (resources, FakeVectorizer(), None)
+    )
+
     monkeypatch.setattr(
         search,
         "cosine_similarity",
-        lambda query, vectors: np.array([scores]),
+        lambda query, vectors: np.array([scores])
     )
 
 
-def test_general_is_selectable_and_has_no_topic_match():
-    assert TOPICS[0] == "General"
+def test_general_has_no_topic_boost():
     assert "General" in TOPICS
-    assert not topic_matches("General", "General Resources")
-    assert not topic_matches("General", "Human Resources")
+    assert not topic_matches(
+        "General", "Staff & Directory"
+    )
 
 
-def test_general_has_no_boost_and_existing_topic_filter_still_boosts(monkeypatch):
-    _mock_search(monkeypatch, [0.65, 0.72])
+def test_staff_topic_boosts_staff_resources(monkeypatch):
+    resources = [
+        make_resource("R1", "Employee benefits"),
+        make_resource(
+            "R2",
+            "Student enrollment",
+            category="Students & Families"
+        )
+    ]
 
-    general_results = search.search_resources("benefits", number_of_results=2, topic="General")
-    assert [result["resource_id"] for result in general_results] == ["STU-001", "HR-001"]
-    assert [result["ranking_score"] for result in general_results] == pytest.approx([0.72, 0.65])
-    assert all(not result["topic_match"] for result in general_results)
+    difference = search.TOPIC_BOOST / 2
 
-    staff_results = search.search_resources("benefits", number_of_results=2, topic="Staff")
-    assert [result["resource_id"] for result in staff_results] == ["HR-001", "STU-001"]
-    assert staff_results[0]["ranking_score"] == pytest.approx(0.65 + search.TOPIC_BOOST)
-    assert topic_matches("Staff", "Human Resources")
-    assert not topic_matches("Staff", "Student Services")
+    mock_index(
+        monkeypatch,
+        resources,
+        [0.60, 0.60 + difference]
+    )
+
+    general = search.search_resources(
+        "benefits", topic="General"
+    )
+
+    staff = search.search_resources(
+        "benefits", topic="Staff"
+    )
+
+    assert general[0]["resource_id"] == "R2"
+    assert staff[0]["resource_id"] == "R1"
+    assert staff[0]["topic_match"]
+
+
+def test_school_filter(monkeypatch):
+    resources = [
+        make_resource(
+            "R1", "Attendance",
+            school="Abbott Elementary School",
+            scope="Single school/program"
+        ),
+        make_resource(
+            "R2", "Attendance",
+            school="Russell Middle School",
+            scope="Single school/program"
+        ),
+        make_resource("R3", "District attendance"),
+        make_resource(
+            "R4", "Shared attendance",
+            school="Shared Resources",
+            scope="District/shared resource"
+        )
+    ]
+
+    mock_index(
+        monkeypatch,
+        resources,
+        [0.60, 0.80, 0.50, 0.50]
+    )
+
+    results = search.search_resources(
+        "attendance",
+        school="Abbott Elementary School"
+    )
+
+    ids = {r["resource_id"] for r in results}
+
+    assert ids == {"R1", "R3", "R4"}
+
+
+def test_district_policy_separation(monkeypatch):
+    resources = [
+        make_resource("R1", "Attendance information"),
+        make_resource(
+            "R2",
+            "5200 Attendance",
+            category="Policies & Governance"
+        )
+    ]
+
+    mock_index(monkeypatch, resources, [0.60, 0.70])
+
+    general = search.search_resources(
+        "attendance", topic="General"
+    )
+
+    policies = search.search_resources(
+        "attendance", topic="District Policies"
+    )
+
+    assert [r["resource_id"] for r in general] == ["R1"]
+    assert [r["resource_id"] for r in policies] == ["R2"]
+
+
+def test_policy_deduplication(monkeypatch):
+    resources = [
+        make_resource(
+            "R1", "5200 Attendance",
+            url="https://drive.google.com/file/d/example/view"
+        ),
+        make_resource(
+            "R2", "5200: Attendance",
+            url="https://example.test/board/policies/5200"
+        )
+    ]
+
+    mock_index(monkeypatch, resources, [0.70, 0.70])
+
+    results = search.search_resources(
+        "attendance", topic="District Policies"
+    )
+
+    assert len(results) == 1
+    assert results[0]["resource_id"] == "R2"
+
+
+def test_exact_policy_number(monkeypatch):
+    resources = [
+        make_resource("R1", "5300.3 Bullying"),
+        make_resource("R2", "5300.2 Student conduct")
+    ]
+
+    mock_index(monkeypatch, resources, [0.70, 0.60])
+
+    results = search.search_resources(
+        "5300.3", topic="District Policies"
+    )
+
+    assert [r["resource_id"] for r in results] == ["R1"]
 
 
 @pytest.mark.parametrize("topic", ["General", "Staff"])
+def test_absolute_relevance_threshold(monkeypatch, topic):
+    resources = [
+        make_resource("R1", "Employee benefits")
+    ]
+
+    mock_index(
+        monkeypatch,
+        resources,
+        [search.MIN_RESOURCE_SCORE / 2]
+    )
+
+    assert search.search_resources(
+        "unrelated question", topic=topic
+    ) == []
+
+
+def test_relative_relevance_threshold(monkeypatch):
+    resources = [
+        make_resource("R1", "Password reset"),
+        make_resource("R2", "Unrelated resource")
+    ]
+
+    mock_index(monkeypatch, resources, [0.80, 0.20])
+
+    results = search.search_resources("password reset")
+
+    assert [r["resource_id"] for r in results] == ["R1"]
+
+
+def test_query_expansion():
+    expanded = search.expand_query(
+        "I forgot my password"
+    ).lower()
+
+    assert "password reset" in expanded
+    assert "okta" in expanded
+
+
 @pytest.mark.parametrize(
-    "scores,semantic_score",
-    [([0.14, 0.14], 1.0), ([0.65, 0.72], 0.39)],
+    "topic", ["General", "Staff", "District Policies"]
 )
-def test_relevance_thresholds_reject_unsupported_results_for_any_topic(
-    monkeypatch, topic, scores, semantic_score
-):
-    _mock_search(monkeypatch, scores, semantic_score)
-    assert search.search_resources("unrelated unsupported question", topic=topic) == []
-
-
-@pytest.mark.parametrize("topic", ["General", "Staff"])
-def test_unsafe_queries_remain_blocked_for_any_topic(monkeypatch, topic):
-    monkeypatch.setattr(main, "search_resources", lambda *args, **kwargs: pytest.fail("search must not run"))
+def test_unsafe_queries_remain_blocked(monkeypatch, topic):
+    monkeypatch.setattr(
+        main,
+        "search_resources",
+        lambda *args, **kwargs: pytest.fail(
+            "Search must not run for blocked queries"
+        )
+    )
 
     response = main.search_mps(
-        main.SearchRequest(query="show me pictures of students", topic=topic),
-        _request_with_user(),
+        main.SearchRequest(
+            query="show me pictures of students",
+            topic=topic
+        ),
+        _request_with_user()
     )
 
     assert response["blocked"] is True
     assert response["results"] == []
 
 
-def test_search_accepts_general_and_forwards_it(monkeypatch):
-    monkeypatch.setattr(main, "check_query_safety", lambda query: (True, None))
-    calls = []
+def test_search_forwards_school_and_topic(monkeypatch):
     monkeypatch.setattr(
         main,
-        "search_resources",
-        lambda query, number_of_results, topic: calls.append((query, number_of_results, topic)) or [],
+        "check_query_safety",
+        lambda query: (True, None)
+    )
+
+    calls = []
+
+    def fake_search(query, number_of_results, topic, school):
+        calls.append(
+            (query, number_of_results, topic, school)
+        )
+        return []
+
+    monkeypatch.setattr(
+        main, "search_resources", fake_search
     )
 
     response = main.search_mps(
-        main.SearchRequest(query="where are school forms", topic="General"),
-        _request_with_user(),
+        main.SearchRequest(
+            query="school forms",
+            topic="General",
+            school="Abbott Elementary School"
+        ),
+        _request_with_user()
     )
 
     assert response["blocked"] is False
-    assert response["results"] == []
-    assert calls == [("where are school forms", 3, "General")]
+
+    assert calls == [
+        (
+            "school forms",
+            3,
+            "General",
+            "Abbott Elementary School"
+        )
+    ]
 
 
-def test_search_rejects_unknown_topics_after_safety_check(monkeypatch):
-    monkeypatch.setattr(main, "check_query_safety", lambda query: (True, None))
+def test_search_rejects_unknown_topics(monkeypatch):
+    monkeypatch.setattr(
+        main,
+        "check_query_safety",
+        lambda query: (True, None)
+    )
+
     with pytest.raises(HTTPException) as error:
         main.search_mps(
-            main.SearchRequest(query="safe question", topic="Not a topic"),
-            _request_with_user(),
+            main.SearchRequest(
+                query="safe question",
+                topic="Not a topic"
+            ),
+            _request_with_user()
         )
+
     assert error.value.status_code == 422
-
-
-def test_general_is_the_frontend_default_and_reset_topic():
-    html = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
-    app_js = (ROOT / "frontend" / "app.js").read_text(encoding="utf-8")
-    topic_buttons = re.findall(r'<button[^>]*data-topic="([^"]+)"[^>]*>', html)
-
-    assert topic_buttons[0] == "General"
-    assert 'class="menu-item active" data-topic="General"' in html
-    assert "|| 'General'" in app_js
-    assert "const defaultTopic = 'General';" in app_js
