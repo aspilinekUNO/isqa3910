@@ -1,11 +1,573 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MPS Maintenance Dashboard</title><style>
-:root{font-family:system-ui,Arial,sans-serif;color:#1f2937;background:#f5f7fb}*{box-sizing:border-box}body{margin:0}header{background:#8A1E41;color:white;padding:20px max(20px,calc((100vw - 1100px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px}.header-copy h1{margin:0;font-size:1.5rem}.header-copy p{margin:5px 0 0;color:#f4e8ec}.back-to-search{background:white;border:1px solid white;border-radius:7px;color:#8A1E41;flex-shrink:0}.back-to-search:hover{background:#f4e8ec;border-color:#f4e8ec;color:#6d1633}main{max-width:1100px;margin:24px auto;padding:0 16px}nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}button{cursor:pointer;border:1px solid #e5d5dc;background:white;border-radius:7px;padding:9px 13px;color:#8A1E41}button[aria-selected=true]{background:#8A1E41;color:white}.panel{background:white;border:1px solid #e5e7eb;border-radius:12px;padding:20px;margin-bottom:16px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.stat{padding:14px;background:#f4e8ec;border-radius:9px}.stat strong{display:block;font-size:1.6rem;margin-top:5px}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:10px;text-align:left;border-bottom:1px solid #e5e7eb;vertical-align:top;overflow-wrap:anywhere}th{background:#f5f7fb}input{padding:10px;width:100%;max-width:360px;border:1px solid #c7a7b4;border-radius:7px}a{color:#8A1E41}.muted{color:#6b7280}section[hidden]{display:none}.scroll{overflow-x:auto}.error{color:#9a1b1b}li{margin-bottom:8px}
-button:hover{border-color:#8A1E41;background:#f4e8ec}button[aria-selected=true]:hover{background:#6d1633;color:#fff}button:focus-visible,input:focus-visible{outline:3px solid #b65b7b;outline-offset:2px}a:hover{color:#6d1633}th{background:#f4e8ec}</style></head><body><header><div class="header-copy"><h1>MPS Resource Maintenance</h1><p>Administrator-only feedback, resource directory, health, and support guide</p></div><button id="back-to-search" class="back-to-search" type="button">Back to Search</button></header><main>
-<nav aria-label="Dashboard sections"><button data-tab="feedback" aria-selected="true">Feedback</button><button data-tab="resources" aria-selected="false">Resource directory</button><button data-tab="health" aria-selected="false">System health</button><button data-tab="guide" aria-selected="false">Maintenance guide</button></nav>
-<p id="status" role="status" class="muted">Loading…</p>
-<section id="feedback" class="panel"><h2>Staff feedback</h2><div class="stats" id="stats"></div><h3>Resource ratings</h3><p class="muted">Lowest-rated first. Includes ratings from search results and Information Tree links.</p><div class="scroll"><table><thead><tr><th>Resource</th><th>ID</th><th>Average</th><th>Ratings</th><th>From search</th><th>From tree</th></tr></thead><tbody id="summary"></tbody></table></div><h3>Ratings by topic</h3><p class="muted">Which Topic was selected when staff rated something. High "no match" or low-rating counts show where resources are missing.</p><div class="scroll"><table><thead><tr><th>Topic</th><th>Ratings</th><th>Average</th><th>No match</th><th>Low ratings (1–2)</th></tr></thead><tbody id="by-topic"></tbody></table></div><h3>Unanswered questions</h3><p class="muted">Searches that found no matching resource and that staff rated. Use these to add or improve resources.</p><div class="scroll"><table><thead><tr><th>Question</th><th>Topic</th><th>Times rated</th><th>Average</th><th>Last seen (UTC)</th></tr></thead><tbody id="unanswered"></tbody></table></div><h3>Recent comments and ratings</h3><div class="scroll"><table><thead><tr><th>Submitted (UTC)</th><th>Resource</th><th>Stars</th><th>Access</th><th>Topic</th><th>Search question</th><th>Comment</th></tr></thead><tbody id="reviews"></tbody></table></div></section>
-<section id="resources" class="panel" hidden><h2>Resource directory (read-only)</h2><p class="muted">Uses the same mps_resources.json file as the search backend. Changes require a reviewed data update.</p><label for="filter">Filter resources</label><p><input id="filter" placeholder="Search title, ID, category, URL"></p><p id="resource-count"></p><div class="scroll"><table><thead><tr><th>ID</th><th>Resource</th><th>Category</th><th>URL</th></tr></thead><tbody id="directory"></tbody></table></div></section>
-<section id="health" class="panel" hidden><h2>System health</h2><p class="muted">These checks confirm files and feedback database access, not external link availability or search quality.</p><button id="refresh-health">Refresh checks</button><p id="health-overall"></p><div class="scroll"><table><thead><tr><th>Component</th><th>Result</th><th>Detail</th></tr></thead><tbody id="checks"></tbody></table></div></section>
-<section id="guide" class="panel" hidden><h2>Maintenance guide</h2><ol><li><strong>Start the app:</strong> install requirements and run <code>uvicorn backend.app.main:app --reload</code> from the project root.</li><li><strong>Configure admin access:</strong> locally, copy <code>.env.example</code> to <code>.env</code> and set <code>MPS_ADMIN_USERNAME</code> and <code>MPS_ADMIN_PASSWORD</code>. On Azure, add the same names under App Service &gt; Configuration &gt; Application settings.</li><li><strong>Feedback storage:</strong> SQLite lives in <code>runtime/feedback.sqlite3</code> locally and <code>/home/data/feedback.sqlite3</code> on Azure App Service (override with <code>MPS_FEEDBACK_DB</code>). Back it up securely; it is ignored by Git.</li><li><strong>Resource maintenance:</strong> review <code>mps_resources.json</code> and test search after edits. This dashboard intentionally does not edit data.</li><li><strong>Issues:</strong> check <code>/api/health</code>, this dashboard's health tab, server logs, and the feedback database.</li><li><strong>Deployment:</strong> use HTTPS, district-approved authentication, storage, backups, retention policies, and access controls before production.</li></ol><p>Full instructions: <code>docs/MPS_ADMIN_HANDOFF.md</code> in the repository.</p></section>
-</main><script src="/static/admin.js?v=3"></script></body></html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MPS Maintenance Dashboard</title>
+    <style>
+        :root {
+            font-family: system-ui, Arial, sans-serif;
+            color: #1f2937;
+            background: #f5f7fb
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0
+        }
+
+        header {
+            background: #8A1E41;
+            color: white;
+            padding: 20px max(20px, calc((100vw - 1100px)/2));
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px
+        }
+
+        .header-copy h1 {
+            margin: 0;
+            font-size: 1.5rem
+        }
+
+        .header-copy p {
+            margin: 5px 0 0;
+            color: #f4e8ec
+        }
+
+        .back-to-search {
+            background: white;
+            border: 1px solid white;
+            border-radius: 7px;
+            color: #8A1E41;
+            flex-shrink: 0
+        }
+
+        .back-to-search:hover {
+            background: #f4e8ec;
+            border-color: #f4e8ec;
+            color: #6d1633
+        }
+
+        main {
+            max-width: 1440px;
+            margin: 24px auto;
+            padding: 0 24px;
+        }
+
+        nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 18px
+        }
+
+        button {
+            cursor: pointer;
+            border: 1px solid #e5d5dc;
+            background: white;
+            border-radius: 7px;
+            padding: 9px 13px;
+            color: #8A1E41
+        }
+
+        button[aria-selected=true] {
+            background: #8A1E41;
+            color: white
+        }
+
+        .panel {
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 16px
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .stat {
+            padding: 14px;
+            background: white;
+            border: 1px solid #e5e7eb;
+            border-radius: 9px;
+            font-size: 0.8rem;
+            color: #6b7280;
+        }
+
+        .stat strong {
+            display: block;
+            font-size: 1.5rem;
+            color: #8A1E41;
+            margin-top: 5px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: 0.85rem;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+            vertical-align: top;
+        }
+
+        th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: #f4e8ec;
+            white-space: nowrap;
+            font-weight: 600;
+            box-shadow: 0 1px 0 #e5e7eb;
+        }
+
+        td {
+            overflow-wrap: break-word;
+            line-height: 1.5;
+        }
+
+        input {
+            padding: 10px;
+            width: 100%;
+            max-width: 360px;
+            border: 1px solid #c7a7b4;
+            border-radius: 7px
+        }
+
+        a {
+            color: #8A1E41
+        }
+
+        .muted {
+            color: #6b7280
+        }
+
+        section[hidden] {
+            display: none
+        }
+
+        .scroll {
+            max-height: 60vh;
+            overflow: auto;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+        }
+
+        .error {
+            color: #9a1b1b
+        }
+
+        li {
+            margin-bottom: 8px
+        }
+
+        button:hover {
+            border-color: #8A1E41;
+            background: #f4e8ec
+        }
+
+        button[aria-selected=true]:hover {
+            background: #6d1633;
+            color: #fff
+        }
+
+        button:focus-visible,
+        input:focus-visible {
+            outline: 3px solid #b65b7b;
+            outline-offset: 2px
+        }
+
+        a:hover {
+            color: #6d1633
+        }
+
+        tbody tr:nth-child(even) {
+            background: #fafbfc;
+        }
+
+        tbody tr:hover {
+            background: #f4e8ec;
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        /* Resource ratings */
+        #summary td:first-child {
+            width: 40%;
+            min-width: 220px;
+        }
+
+        #summary td:nth-child(2) {
+            width: 20%;
+            font-family: monospace;
+            font-size: 0.75rem;
+            color: #6b7280;
+        }
+
+        /* Numerical columns */
+        #summary td:nth-child(n+3),
+        #by-topic td:nth-child(n+2) {
+            text-align: center;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Recent feedback */
+        #reviews td:nth-child(1) {
+            min-width: 150px;
+            font-size: 0.8rem;
+        }
+
+        #reviews td:nth-child(2) {
+            min-width: 180px;
+        }
+
+        #reviews td:nth-child(6),
+        #reviews td:nth-child(7) {
+            min-width: 200px;
+        }
+
+        /* Resource directory */
+        #directory td:first-child {
+            font-family: monospace;
+            font-size: 0.75rem;
+            color: #6b7280;
+        }
+
+        #directory td:nth-child(2) {
+            min-width: 240px;
+        }
+
+        #directory td:last-child {
+            white-space: nowrap;
+        }
+
+        .pagination {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-top: 16px;
+        }
+
+        button:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* Resource directory filters */
+
+        .directory-filters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 12px;
+            margin: 20px 0;
+        }
+
+        .filter-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            flex: 1;
+            min-width: 180px;
+        }
+
+        .filter-field:first-child {
+            flex: 2;
+            min-width: 260px;
+        }
+
+        .filter-field label {
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        .filter-field input,
+        .filter-field select {
+            width: 100%;
+            max-width: none;
+            min-height: 40px;
+            padding: 9px 12px;
+            border: 1px solid #c7a7b4;
+            border-radius: 7px;
+            background: white;
+            color: #1f2937;
+            font: inherit;
+            font-size: 0.85rem;
+        }
+
+        #reset-directory-filters {
+            min-height: 40px;
+        }
+
+        #directory td:nth-child(3) {
+            min-width: 150px;
+        }
+
+        #directory td:nth-child(4),
+        #directory td:nth-child(5) {
+            min-width: 140px;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <div class="header-copy">
+            <h1>MPS Resource Maintenance</h1>
+            <p>Administrator-only feedback, resource directory, health, and support guide</p>
+        </div><button id="back-to-search" class="back-to-search" type="button">Back to Search</button>
+    </header>
+    <main>
+        <nav aria-label="Dashboard sections">
+            <button data-tab="feedback" aria-selected="true">
+                Resource ratings
+            </button>
+
+            <button data-tab="topic-ratings" aria-selected="false">
+                Topic ratings
+            </button>
+
+            <button data-tab="unanswered-questions" aria-selected="false">
+                Unanswered questions
+            </button>
+
+            <button data-tab="recent-feedback" aria-selected="false">
+                Recent feedback
+            </button>
+
+            <button data-tab="resources" aria-selected="false">
+                Resource directory
+            </button>
+
+            <button data-tab="health" aria-selected="false">
+                System health
+            </button>
+
+            <button data-tab="guide" aria-selected="false">
+                Maintenance guide
+            </button>
+        </nav>
+        <p id="status" role="status" class="muted">Loading…</p>
+        <section id="feedback" class="panel">
+            <h2>Resource ratings</h2>
+            <div class="stats" id="stats"></div>
+            <p class="muted">
+                Lowest-rated first. Includes ratings from search
+                results and Information Tree links.
+            </p>
+
+            <div class="scroll">
+                <table>
+                <thead>
+                    <tr>
+                    <th>Resource</th>
+                    <th>ID</th>
+                    <th>Average</th>
+                    <th>Ratings</th>
+                    <th>Search</th>
+                    <th>Tree</th>
+                    </tr>
+                </thead>
+                <tbody id="summary"></tbody>
+                </table>
+            </div>
+            </section>
+
+            <section id="topic-ratings" class="panel" hidden>
+            <h2>Ratings by topic</h2>
+            <p class="muted">
+                Identify topics with missing resources or low ratings.
+            </p>
+
+            <div class="scroll">
+                <table>
+                <thead>
+                    <tr>
+                    <th>Topic</th>
+                    <th>Ratings</th>
+                    <th>Average</th>
+                    <th>No match</th>
+                    <th>Low ratings (1–2)</th>
+                    </tr>
+                </thead>
+                <tbody id="by-topic"></tbody>
+                </table>
+            </div>
+            </section>
+
+            <section id="unanswered-questions" class="panel" hidden>
+            <h2>Unanswered questions</h2>
+            <p class="muted">
+                Searches that found no matching resource
+                and received staff feedback.
+            </p>
+
+            <div class="scroll">
+                <table>
+                <thead>
+                    <tr>
+                    <th>Question</th>
+                    <th>Topic</th>
+                    <th>Times rated</th>
+                    <th>Average</th>
+                    <th>Last seen (UTC)</th>
+                    </tr>
+                </thead>
+                <tbody id="unanswered"></tbody>
+                </table>
+            </div>
+            </section>
+
+            <section id="recent-feedback" class="panel" hidden>
+            <h2>Recent comments and ratings</h2>
+
+            <div class="scroll">
+                <table>
+                <thead>
+                    <tr>
+                    <th>Submitted (UTC)</th>
+                    <th>Resource</th>
+                    <th>Stars</th>
+                    <th>Access</th>
+                    <th>Topic</th>
+                    <th>Search question</th>
+                    <th>Comment</th>
+                    </tr>
+                </thead>
+                <tbody id="reviews"></tbody>
+                </table>
+            </div>
+            </section>
+        <section id="resources" class="panel" hidden>
+            <h2>Resource directory (read-only)</h2>
+
+            <p class="muted">
+                Displays resources from the active information catalog.
+                Changes require a reviewed data update.
+            </p>
+
+            <div class="directory-filters">
+                <div class="filter-field">
+                    <label for="filter">Search resources</label>
+                    <input id="filter"
+                        placeholder="Search title, ID, category, school, URL">
+                </div>
+
+                <div class="filter-field">
+                    <label for="school-filter">School</label>
+                    <select id="school-filter">
+                        <option value="">All schools</option>
+                    </select>
+                </div>
+
+                <div class="filter-field">
+                    <label for="category-filter">Category</label>
+                    <select id="category-filter">
+                        <option value="">All categories</option>
+                    </select>
+                </div>
+
+                <button id="reset-directory-filters" type="button">
+                    Reset filters
+                </button>
+            </div>
+
+            <p id="resource-count"></p>
+
+            <div class="scroll">
+                <table>
+                <thead>
+                    <tr>
+                    <th>ID</th>
+                    <th>Resource</th>
+                    <th>School</th>
+                    <th>Category</th>
+                    <th>Subcategory</th>
+                    <th>URL</th>
+                    </tr>
+                </thead>
+                <tbody id="directory"></tbody>
+                </table>
+            </div>
+
+            <div class="pagination">
+                <button id="previous-page" type="button">
+                Previous
+                </button>
+
+                <span id="page-info" class="muted"></span>
+
+                <button id="next-page" type="button">
+                Next
+                </button>
+            </div>
+            </section>
+        <section id="health" class="panel" hidden>
+            <h2>System health</h2>
+            <p class="muted">These checks confirm files and feedback database access, not external link availability or
+                search quality.</p><button id="refresh-health">Refresh checks</button>
+            <p id="health-overall"></p>
+            <div class="scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Component</th>
+                            <th>Result</th>
+                            <th>Detail</th>
+                        </tr>
+                    </thead>
+                    <tbody id="checks"></tbody>
+                </table>
+            </div>
+        </section>
+        <section id="guide" class="panel" hidden>
+            <h2>Maintenance guide</h2>
+            <ol>
+                <li><strong>Start the app:</strong> install requirements and run
+                    <code>uvicorn backend.app.main:app --reload</code> from the project root.</li>
+                <li><strong>Configure admin access:</strong> locally, copy <code>.env.example</code> to
+                    <code>.env</code> and set <code>MPS_ADMIN_USERNAME</code> and <code>MPS_ADMIN_PASSWORD</code>. On
+                    Azure, add the same names under App Service &gt; Configuration &gt; Application settings.</li>
+                <li><strong>Feedback storage:</strong> SQLite lives in <code>runtime/feedback.sqlite3</code> locally and
+                    <code>/home/data/feedback.sqlite3</code> on Azure App Service (override with
+                    <code>MPS_FEEDBACK_DB</code>). Back it up securely; it is ignored by Git.</li>
+                <li>
+                    <strong>Resource maintenance:</strong>
+                    Review the information catalog in the <code>tree/</code>
+                    directory. Update classification and construction rules
+                    in <code>construct-tree.py</code>, regenerate the catalog,
+                    and test retrieval after changes.
+                    This dashboard intentionally does not edit data.
+                </li>
+                <li><strong>Issues:</strong> check <code>/api/health</code>, this dashboard's health tab, server logs,
+                    and the feedback database.</li>
+                <li><strong>Deployment:</strong> use HTTPS, district-approved authentication, storage, backups,
+                    retention policies, and access controls before production.</li>
+            </ol>
+            <p>Full instructions: <code>docs/MPS_ADMIN_HANDOFF.md</code> in the repository.</p>
+        </section>
+    </main>
+    <script src="/static/admin.js?v=4"></script>
+</body>
+
+</html>

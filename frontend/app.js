@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const informationTreeContainer = document.getElementById('information-tree');
   const defaultSchoolName = 'District';
   let schoolOptions = [];
+  let informationTreeData = null;
   const loginScreen = document.getElementById('login-screen');
   const application = document.getElementById('application');
   const loginButton = document.getElementById('login-button');
@@ -244,16 +245,73 @@ document.addEventListener('DOMContentLoaded', async () => {
     const label = document.createElement('label');
     label.textContent = labelText;
 
-    const rating = document.createElement('select');
-    rating.required = true;
-    rating.setAttribute('aria-label', 'Star rating');
-    [['', 'Select stars'], ['1', '★ 1'], ['2', '★★ 2'], ['3', '★★★ 3'],
-      ['4', '★★★★ 4'], ['5', '★★★★★ 5']].forEach(([value, text]) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = text;
-      rating.appendChild(option);
+    const rating = document.createElement('input');
+    rating.type = 'hidden';
+    rating.value = '';
+
+    const starGroup = document.createElement('div');
+    starGroup.className = 'star-rating';
+    starGroup.setAttribute('role', 'group');
+    starGroup.setAttribute('aria-label', 'Star rating');
+
+    const ratingText = document.createElement('span');
+    ratingText.className = 'rating-text';
+    ratingText.textContent = 'Select a rating';
+
+    const ratingLabels = [
+      '',
+      'Not helpful',
+      'Slightly helpful',
+      'Somewhat helpful',
+      'Helpful',
+      'Very helpful'
+    ];
+
+    const stars = [];
+
+    const paintStars = (value) => {
+      stars.forEach((star, index) => {
+        star.classList.toggle('selected', index < value);
+      });
+    };
+
+    for (let i = 1; i <= 5; i++) {
+      const star = document.createElement('button');
+
+      star.type = 'button';
+      star.className = 'rating-star';
+      star.textContent = '★';
+
+      star.setAttribute('aria-label', `${i} out of 5 stars`);
+      star.setAttribute('aria-pressed', 'false');
+
+      star.addEventListener('click', () => {
+        rating.value = String(i);
+        ratingText.textContent = ratingLabels[i];
+
+        stars.forEach((button, index) => {
+          button.setAttribute(
+            'aria-pressed',
+            String(index + 1 === i)
+          );
+        });
+
+        paintStars(i);
+      });
+
+      star.addEventListener('mouseenter', () => {
+        paintStars(i);
+      });
+
+      stars.push(star);
+      starGroup.appendChild(star);
+    }
+
+    starGroup.addEventListener('mouseleave', () => {
+      paintStars(Number(rating.value));
     });
+
+    starGroup.appendChild(ratingText);
 
     const comment = document.createElement('textarea');
     comment.maxLength = 1500;
@@ -268,13 +326,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const status = document.createElement('span');
     status.setAttribute('role', 'status');
 
-    form.append(label, rating, comment, submit, status);
+    form.append(label, rating, starGroup, comment, submit, status);
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!rating.value) {
         status.textContent = 'Please choose a star rating.';
-        rating.focus();
+        stars[0].focus();
         return;
       }
       submit.disabled = true;
@@ -337,128 +395,115 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!informationTreeContainer) {
       return;
     }
+
     informationTreeContainer.replaceChildren();
 
-    const resources = data.resources || {};
-    (data.categories || []).forEach((category) => {
-      const group = document.createElement('details');
-      group.className = 'tree-group';
+    const renderBranch = (name, node, depth = 0) => {
+      const details = document.createElement('details');
 
-      const categoryLabel = document.createElement('summary');
-      categoryLabel.className = 'tree-label';
-      categoryLabel.textContent = category.label || 'Uncategorized';
-      group.appendChild(categoryLabel);
+      details.className = depth === 0
+        ? 'tree-group'
+        : 'tree-subcategory';
 
-      const children = document.createElement('ul');
-      children.className = 'tree-list';
-      (category.children || []).forEach((subcategory) => {
-        const subcategoryItem = document.createElement('li');
-        const subcategoryDetails = document.createElement('details');
-        subcategoryDetails.className = 'tree-subcategory';
+      const summary = document.createElement('summary');
 
-        const subcategoryLabel = document.createElement('summary');
-        subcategoryLabel.className = 'tree-section';
-        subcategoryLabel.textContent = subcategory.label || 'Other';
-        subcategoryDetails.appendChild(subcategoryLabel);
+      summary.className = depth === 0
+        ? 'tree-label'
+        : 'tree-section';
 
-        const topics = document.createElement('ul');
-        (subcategory.topics || []).forEach((topic) => {
-          const topicItem = document.createElement('li');
-          const resourceIds = (topic.resource_ids || []).filter(
-            (resourceId) => resources[resourceId]
-          );
-          if (!resourceIds.length) {
-            const topicLabel = document.createElement('span');
-            topicLabel.className = 'tree-topic-label';
-            topicLabel.textContent = topic.label || 'Other';
-            const emptyStatus = document.createElement('span');
-            emptyStatus.className = 'tree-empty-status';
-            emptyStatus.textContent = 'No resources mapped';
-            topicItem.append(topicLabel, emptyStatus);
-          } else {
-            const topicDetails = document.createElement('details');
-            topicDetails.className = 'tree-topic';
-            const topicLabel = document.createElement('summary');
-            topicLabel.className = 'tree-topic-label';
-            topicLabel.textContent = topic.label || 'Other';
-            topicDetails.appendChild(topicLabel);
+      summary.textContent = `${name} (${node.count})`;
 
-            const resourceList = document.createElement('ul');
-            resourceList.className = 'tree-resource-list';
-            resourceIds.forEach((resourceId) => {
-              const resource = resources[resourceId];
-              const resourceItem = document.createElement('li');
-              resourceItem.className = 'tree-resource';
+      details.appendChild(summary);
 
-              const link = document.createElement('a');
-              link.href = resource.url;
-              link.target = '_blank';
-              link.rel = 'noopener noreferrer';
-              link.className = 'tree-resource-link';
-              link.dataset.resourceId = resource.id;
-              link.dataset.resourceTitle = resource.title;
-              link.dataset.accessMethod = 'tree';
-              link.textContent = resource.title;
-              link.addEventListener('click', () => showTreeFeedback(link));
-              link.addEventListener('auxclick', (event) => {
-                if (event.button === 1) {
-                  showTreeFeedback(link);
-                }
-              });
+      let rendered = false;
 
-              const kind = document.createElement('span');
-              kind.className = 'tree-resource-kind';
-              kind.textContent = resource.link_kind === 'downloadable_document'
-                ? 'Downloadable document'
-                : resource.link_kind === 'hosted_document'
-                  ? 'Hosted document'
-                  : 'Webpage';
-              resourceItem.append(link, kind);
+      details.addEventListener('toggle', () => {
+        if (!details.open || rendered) {
+          return;
+        }
 
-              if (resource.resource_type) {
-                const type = document.createElement('span');
-                type.className = 'tree-resource-type';
-                type.textContent = resource.resource_type;
-                resourceItem.appendChild(type);
-              }
-              if (resource.description) {
-                const description = document.createElement('p');
-                description.className = 'tree-resource-description';
-                description.textContent = resource.description;
-                resourceItem.appendChild(description);
-              }
-              if (resource.access_uncertain && resource.access_note) {
-                const accessNote = document.createElement('p');
-                accessNote.className = 'tree-access-note';
-                accessNote.textContent = resource.access_note;
-                resourceItem.appendChild(accessNote);
-              }
-              resourceList.appendChild(resourceItem);
-            });
-            topicDetails.appendChild(resourceList);
-            topicItem.appendChild(topicDetails);
-          }
-          topics.appendChild(topicItem);
+        rendered = true;
+
+        const list = document.createElement('ul');
+        list.className = 'tree-list';
+
+        Object.entries(node.children || {})
+          .sort(([a], [b]) => a.localeCompare(b))
+          .forEach(([childName, childNode]) => {
+            const item = document.createElement('li');
+
+            item.appendChild(
+              renderBranch(childName, childNode, depth + 1)
+            );
+
+            list.appendChild(item);
+          });
+
+        (node.resources || []).forEach((resource) => {
+          const item = document.createElement('li');
+          item.className = 'tree-resource';
+
+          const link = document.createElement('a');
+
+          link.href = resource.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.className = 'tree-resource-link';
+
+          link.dataset.resourceId = resource.id;
+          link.dataset.resourceTitle = resource.title;
+          link.dataset.accessMethod = 'tree';
+
+          link.textContent = resource.title;
+
+          link.addEventListener('click', () => {
+            showTreeFeedback(link);
+          });
+
+          link.addEventListener('auxclick', (event) => {
+            if (event.button === 1) {
+              showTreeFeedback(link);
+            }
+          });
+
+          const type = document.createElement('span');
+          type.className = 'tree-resource-type';
+          type.textContent = resource.resource_type;
+
+          item.append(link, type);
+          list.appendChild(item);
         });
 
-        subcategoryDetails.appendChild(topics);
-        subcategoryItem.appendChild(subcategoryDetails);
-        children.appendChild(subcategoryItem);
+        details.appendChild(list);
       });
 
-      group.appendChild(children);
-      informationTreeContainer.appendChild(group);
+      return details;
+    };
+
+    const selectedSchool = getSelectedSchool();
+
+    const visibleBranches = [...new Set([
+      selectedSchool,
+      'District',
+      'Shared Resources'
+    ])];
+
+    visibleBranches.forEach((name) => {
+      const node = data.children?.[name];
+
+      if (node) {
+        informationTreeContainer.appendChild(
+          renderBranch(name, node)
+        );
+      }
     });
 
     if (!informationTreeContainer.children.length) {
-      const emptyStatus = document.createElement('p');
-      emptyStatus.className = 'tree-status';
-      emptyStatus.textContent = 'No information-tree categories are available.';
-      informationTreeContainer.appendChild(emptyStatus);
-    }
+      const status = document.createElement('p');
+      status.className = 'tree-status';
+      status.textContent = 'No resources available.';
 
-    if (data.missing_resource_ids?.length) {
-      console.warn('Information tree references missing resources:', data.missing_resource_ids);
+      informationTreeContainer.appendChild(status);
     }
   };
 
@@ -471,7 +516,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!response.ok) {
         throw new Error(`Information tree request failed with status ${response.status}`);
       }
-      renderInformationTree(await response.json());
+      informationTreeData = await response.json();
+      renderInformationTree(informationTreeData);
     } catch (error) {
       console.error('Unable to load the information tree:', error);
       informationTreeContainer.replaceChildren();
@@ -526,7 +572,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     bubble.className = 'assistant-card';
 
     const intro = document.createElement('p');
-    intro.textContent = 'I found these resources that may help:';
+    intro.textContent = `I found ${results.length} ${
+      results.length === 1 ? 'resource' : 'resources'
+    } that may help:`;
 
     bubble.appendChild(intro);
 
@@ -540,7 +588,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const title = document.createElement('h3');
       title.className = 'resource-title';
-      title.textContent = result.resource_name;
+
+      const titleLink = document.createElement('a');
+      titleLink.href = result.source_url;
+      titleLink.target = '_blank';
+      titleLink.rel = 'noopener noreferrer';
+      titleLink.textContent = `${result.resource_name} ↗`;
+
+      title.appendChild(titleLink);
 
       const category = document.createElement('div');
       category.className = 'resource-category';
@@ -553,31 +608,47 @@ document.addEventListener('DOMContentLoaded', async () => {
         category.append(' ', badge);
       }
 
-      const description = document.createElement('p');
-      description.className = 'resource-description';
-      description.textContent = result.description;
+      const metadata = document.createElement('div');
+      metadata.className = 'resource-metadata';
 
-      const link = document.createElement('a');
-      link.className = 'resource-link';
-      link.href = result.source_url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = 'Open Resource ↗';
+      const school = document.createElement('span');
+      school.textContent = result.scope_name || '';
 
-      card.appendChild(title);
-      card.appendChild(category);
-      card.appendChild(description);
-      card.appendChild(link);
+      const type = document.createElement('span');
+      const typeLabels = {
+        'Web page/direct link': 'Webpage',
+        'Google Drive document': 'Google Drive',
+        'Microsoft Office document': 'Office document',
+        'Image/media resource': 'Media',
+        'Directory/contact listing': 'Directory'
+      };
+
+      type.textContent =
+        typeLabels[result.resource_type] ||
+        result.resource_type || '';
+
+      metadata.append(school, type);
+      card.append(title, metadata, category);
 
       // Feedback is associated with a stable catalog ID, never with a display title.
       if (result.resource_id) {
-        card.appendChild(createFeedbackForm({
+        const feedback = document.createElement('details');
+        feedback.className = 'resource-feedback';
+
+        const summary = document.createElement('summary');
+        summary.textContent = 'Rate this resource';
+
+        feedback.appendChild(summary);
+
+        feedback.appendChild(createFeedbackForm({
           resourceId: result.resource_id,
           accessMethod: 'search',
           query,
           topic,
           labelText: 'How helpful was finding this resource?',
         }));
+
+        card.appendChild(feedback);
       }
 
       resultsContainer.appendChild(card);
@@ -600,6 +671,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const addAssistantReply = async (question) => {
     // Remember the topic at the moment of the search, even if it is changed later.
     const searchTopic = topicValue();
+    const searchSchool = getSelectedSchool();
     try {
       const response = await fetch('/api/search', {
         method: 'POST',
@@ -609,6 +681,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         body: JSON.stringify({
           query: question,
           topic: searchTopic,
+          school: searchSchool === 'District'
+            ? null
+            : searchSchool,
         })
       });
 
@@ -650,7 +725,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    renderMessage('assistant', 'Hi! Ask me about the selected topic and school, and I’ll summarize the most relevant information.', null);
+    renderMessage('assistant', 'Welcome! Search for MPS staff resources using a question or keywords. Select a school or topic to narrow your results.', null);
   };
 
   const syncTopicSummary = () => {
@@ -666,6 +741,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       schoolSummary.textContent = selectedSchool;
     }
     getSchoolItems().forEach((item) => item.classList.toggle('active', item.dataset.school === selectedSchool));
+
+    if (informationTreeData) {
+      renderInformationTree(informationTreeData);
+    }
   };
 
   const showApplication = (user) => {

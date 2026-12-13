@@ -12,12 +12,12 @@ The system directs users to existing MPS resources rather than generating answer
 - Developed topic categories, subcategories, keywords, descriptions, and inferred search intents.
 - Removed duplicate URLs and identified low-value resources.
 - Conducted targeted manual classification review and structural validation.
-- Implemented TF-IDF and semantic search using Python.
+- Implemented lightweight TF-IDF retrieval, cached indexing, query expansion, and school and topic selection.
 - Developed a FastAPI backend and JavaScript/HTML/CSS frontend.
-- Connected the frontend to the existing retrieval backend.
-- Implemented a search feedback mechanism and administrator dashboard prototype.
+- Integrated the expanded catalog with search and information tree browsing.
+- Implemented star-rating feedback and an administrator dashboard with tabbed reports, resource filtering, pagination, and health checks.
 
-The expanded information tree is complete for initial release. Integration of the new tree with the existing search functionality and frontend is in progress.
+The expanded information tree, search, sidebar, feedback, and administrator dashboard are integrated for the initial prototype release. Production readiness and Azure deployment remain to be verified.
 
 ## Architecture
 
@@ -25,14 +25,14 @@ The application consists of four primary components:
 
 - **Frontend:** Provides the user interface for searching, filtering, browsing resources, and submitting feedback.
 - **Backend:** Uses FastAPI to handle application requests and communicate with the retrieval system.
-- **Search Engine:** Uses keyword-based and semantic similarity methods to identify relevant resources.
+- **Search Engine:** Uses TF-IDF keyword and phrase matching, cosine similarity, and domain-specific query expansion to rank resources.
 - **Information Tree:** Organizes MPS resources by school or district, category, and subcategory.
 
-The intended retrieval workflow is:
+The retrieval workflow is:
 
 User Query → Web Interface → FastAPI Backend → Information Tree Retrieval → Ranked Results → Original MPS Resource Links
 
-The existing application currently uses the earlier curated resource collection while integration with the expanded information tree is completed.
+The shared loader in `mps_data.py` reads `tree/information_catalog.jsonl` and withholds resources flagged by preliminary title-based privacy rules. Search, runtime tree browsing, feedback validation, and the administrator directory use this catalog. Numbered policies are grouped separately in search and sidebar browsing; the administrator directory retains original classifications.
 
 ## Information Tree
 
@@ -108,15 +108,19 @@ The project also contains a legacy web crawler developed during early prototypin
 
 ## Search
 
-The existing retrieval system uses:
+The retrieval system uses:
 
-- TF-IDF keyword matching
+- TF-IDF keyword and phrase matching
 - Cosine similarity
-- SentenceTransformer semantic similarity
+- Cached search indexing
+- Domain-specific query expansion
+- School-based filtering and ranking
 - Topic-based ranking
+- Dedicated district policy retrieval
+- Absolute and relative relevance thresholds
 - Query safety checks
 
-Search results provide relevant resource names, descriptions, and links to their original sources. Generative AI is not required for resource retrieval.
+The search engine operates without pretrained language models or external AI services, reducing deployment requirements and improving resource efficiency.
 
 Example search queries include:
 
@@ -207,19 +211,21 @@ Run the pytest suite from the repository root:
 python -m pytest tests/ -q
 ```
 
-Run the standalone search regression script:
+Run the search regression tests separately:
 
 ```bash
-python tests/test_search.py
+python -m pytest tests/test_search.py -q
 ```
+
+Install test dependencies if needed: `python -m pip install pytest httpx`. The full suite includes known retrieval failures documented below.
 
 The information tree has been structurally validated for resource uniqueness, hierarchy consistency, branch counts, and consistency between the generated catalog and tree.
 
-Search relevance and frontend integration with the expanded catalog require additional testing.
+Functional and regression tests have been run locally; final end-to-end and hosting checks remain pending.
 
 ## Administrator Feedback
 
-Search results include an optional feedback mechanism. The administrator dashboard is available at `/api/admin` and requires server-configured credentials.
+Search results, no-match replies, and sidebar links support optional star ratings and comments. The administrator dashboard at `/api/admin` requires an administrator session and server-configured credentials. It provides feedback reports, a searchable and filterable read-only resource directory, and system health checks.
 
 See [MPS Administrator Handoff Documentation](docs/MPS_ADMIN_HANDOFF.md) for setup, dashboard access, data handling, and additional limitations.
 
@@ -230,14 +236,25 @@ See [MPS Administrator Handoff Documentation](docs/MPS_ADMIN_HANDOFF.md) for set
 - Some resources remain unclassified or have uncertain school associations.
 - Resource accessibility, currentness, and sharing permissions have not been individually verified for every resource.
 - Structural validation does not guarantee classification accuracy or search relevance.
-- The expanded information tree has not yet been fully integrated into the application.
+- Title-based privacy exclusions and query safety rules are preliminary safeguards, not comprehensive privacy protection.
+- Staff authentication is a mock implementation; district-approved identity and access controls are required before production use.
+
+### Irrelevant Queries
+The search engine uses lightweight TF-IDF retrieval rather than a pretrained semantic language model to reduce deployment requirements. While this approach performs well for tested staff resource queries, it may return loosely related resources for questions outside the application's intended scope.
+
+Initial testing produced the following results:
+
+- Functional and integration tests: 37/37 passed.
+- Supported search queries: 6/6 passed.
+- Unsafe query rejection: 8/8 passed.
+- Legitimate sensitive-topic queries: 9/9 passed.
+- Irrelevant query rejection: 0/8 passed.
+
+Improving intent recognition and out-of-domain query rejection remains an opportunity for future development. These results represent the current test dataset and do not guarantee retrieval accuracy or comprehensive privacy protection.
 
 ## Remaining Work
 
-- Integrate the expanded information tree with the search engine.
-- Optimize search index construction and retrieval performance.
-- Implement school and topic filtering using the new resource catalog.
-- Update frontend information tree browsing and search integration.
-- Evaluate retrieval accuracy using realistic staff queries.
 - Complete Azure deployment and end-to-end testing.
-- Finalize project documentation for MPS handoff.
+- Confirm district-approved authentication, resource access, privacy review, retention, and backup procedures before production use.
+- Improve out-of-domain query rejection and retrieval relevance in future development.
+- Verify external resource accessibility and maintain catalog classifications as MPS resources change.

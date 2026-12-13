@@ -1,6 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let resources = [];
+let currentPage = 1;
+const PAGE_SIZE = 50;
 const td = (row, value) => { const cell = document.createElement('td'); cell.textContent = String(value ?? ''); row.appendChild(cell); };
 const clear = id => { $(id).replaceChildren(); };
 const api = async url => { const response = await fetch(url, {credentials:'same-origin', cache:'no-store'}); if (!response.ok) { const body = await response.json().catch(()=>({})); throw new Error(typeof body.detail==='string' ? body.detail : `Request failed (${response.status})`); } return response.json(); };
@@ -26,14 +28,117 @@ function renderFeedback(data) {
   if (!(data.unanswered||[]).length) emptyRow('unanswered',5,'No rated searches without a match.');
   if (!count) emptyRow('reviews',7,'No feedback submitted yet.');
 }
+function populateDirectoryFilters() {
+    const populate = (id, values) => {
+        const select = $(id);
+
+        // Preserve the default "All" option.
+        select.options.length = 1;
+
+        const uniqueValues = [...new Set(values)]
+            .filter(Boolean)
+            .sort((a, b) => a.localeCompare(b));
+
+        uniqueValues.forEach(value => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = value;
+            select.appendChild(option);
+        });
+    };
+
+    populate(
+        'school-filter',
+        resources.map(r => r.scope_name)
+    );
+
+    populate(
+        'category-filter',
+        resources.map(r => r.category)
+    );
+}
 function renderDirectory() {
-  const filter=$('filter').value.toLowerCase(); clear('directory');
-  const matches=resources.filter(r=>[r.resource_id,r.resource_name,r.category,r.source_url].join(' ').toLowerCase().includes(filter));
-  $('resource-count').textContent=`Showing ${matches.length} of ${resources.length} resources`;
-  matches.forEach(r=>{const tr=document.createElement('tr');[r.resource_id,r.resource_name,r.category].forEach(x=>td(tr,x));
-    const cell=document.createElement('td');const a=document.createElement('a');
-    if (/^https?:\/\//i.test(r.source_url||'')){a.href=r.source_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open link';cell.appendChild(a);}else{cell.textContent='No valid URL';}
-    tr.appendChild(cell);$('directory').appendChild(tr);});
+    const filter = $('filter').value.toLowerCase().trim();
+    const school = $('school-filter').value;
+    const category = $('category-filter').value;
+
+    clear('directory');
+
+    const matches = resources.filter(r => {
+        const matchesText = [
+            r.resource_id,
+            r.resource_name,
+            r.category,
+            r.subcategory,
+            r.scope_name,
+            r.source_url
+        ].join(' ').toLowerCase().includes(filter);
+
+        const matchesSchool =
+            !school || r.scope_name === school;
+
+        const matchesCategory =
+            !category || r.category === category;
+
+        return matchesText &&
+            matchesSchool &&
+            matchesCategory;
+    });
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(matches.length / PAGE_SIZE)
+  );
+
+  currentPage = Math.min(
+    Math.max(currentPage, 1),
+    totalPages
+  );
+
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const end = Math.min(start + PAGE_SIZE, matches.length);
+
+  $('resource-count').textContent = matches.length
+    ? `Showing ${start + 1}–${end} of ${matches.length.toLocaleString()} matching resources`
+    : 'No matching resources';
+
+  $('page-info').textContent =
+    `Page ${currentPage} of ${totalPages}`;
+
+  $('previous-page').disabled = currentPage === 1;
+  $('next-page').disabled = currentPage === totalPages;
+
+  matches.slice(start, end).forEach(r => {
+    const tr = document.createElement('tr');
+
+    [
+      r.resource_id,
+      r.resource_name,
+      r.scope_name,
+      r.category,
+      r.subcategory
+    ].forEach(x => td(tr, x));
+
+    const cell = document.createElement('td');
+    const a = document.createElement('a');
+
+    if (/^https?:\/\//i.test(r.source_url || '')) {
+      a.href = r.source_url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = 'Open link';
+      cell.appendChild(a);
+    } else {
+      cell.textContent = 'No valid URL';
+    }
+
+    tr.appendChild(cell);
+    $('directory').appendChild(tr);
+  });
+
+  if (!matches.length) {
+    emptyRow('directory', 6, 'No matching resources.');
+  }
 }
 async function renderHealth() {
   try {const data=await api('/api/admin/health');$('health-overall').textContent=`Overall: ${data.status}`;clear('checks');
@@ -45,6 +150,46 @@ document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener(
   document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!==button.dataset.tab);
 }));
 $('back-to-search').addEventListener('click',()=>{window.location.href='/';});
-$('filter').addEventListener('input',renderDirectory);
+$('filter').addEventListener('input', () => {
+  currentPage = 1;
+  renderDirectory();
+});
+
+$('school-filter').addEventListener('change', () => {
+    currentPage = 1;
+    renderDirectory();
+});
+
+$('category-filter').addEventListener('change', () => {
+    currentPage = 1;
+    renderDirectory();
+});
+
+$('reset-directory-filters').addEventListener('click', () => {
+    $('filter').value = '';
+    $('school-filter').value = '';
+    $('category-filter').value = '';
+
+    currentPage = 1;
+    renderDirectory();
+});
+
+$('previous-page').addEventListener('click', () => {
+  currentPage--;
+  renderDirectory();
+  $('directory').closest('.scroll').scrollTop = 0;
+});
+
+$('next-page').addEventListener('click', () => {
+  currentPage++;
+  renderDirectory();
+  $('directory').closest('.scroll').scrollTop = 0;
+});
 $('refresh-health').addEventListener('click',renderHealth);
-(async()=>{try{const [feedback,directory]=await Promise.all([api('/api/admin/feedback'),api('/api/admin/resources')]);resources=directory.resources;renderFeedback(feedback);renderDirectory();await renderHealth();$('status').textContent='Dashboard loaded.';}catch(e){$('status').className='error';$('status').textContent=`Unable to load administrator data: ${e.message}. Check server credentials and configuration.`;}})();
+(async()=>{try{const [feedback,directory]=await Promise.all([api('/api/admin/feedback'),api('/api/admin/resources')]);
+  resources=directory.resources;
+  populateDirectoryFilters();
+  renderFeedback(feedback);
+  renderDirectory();await renderHealth();
+  $('status').textContent='Dashboard loaded.';}catch(e){$('status').className='error';
+    $('status').textContent=`Unable to load administrator data: ${e.message}. Check server credentials and configuration.`;}})();

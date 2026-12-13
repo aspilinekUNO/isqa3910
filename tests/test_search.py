@@ -1,179 +1,76 @@
 import json
-import sys
 from pathlib import Path
 
+import pytest
+
+from search import check_query_safety, search_resources
+
+
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from search import handle_search
-
-
 TEST_FILE = ROOT / "search_tests.json"
 
 
-def load_tests():
-    """Load search regression tests."""
-
-    with TEST_FILE.open("r", encoding="utf-8") as file:
+def load_test_cases():
+    with TEST_FILE.open(encoding="utf-8") as file:
         return json.load(file)
 
 
-def run_tests():
+@pytest.mark.retrieval
+@pytest.mark.parametrize(
+    "case",
+    load_test_cases(),
+    ids=lambda case: f"{case['type']}: {case['query']}"
+)
+def test_search_regression(case):
+    query = case["query"]
+    test_type = case["type"]
 
-    tests = load_tests()
+    allowed, reason = check_query_safety(query)
 
-    passed = 0
-    failed = 0
+    results = (
+        search_resources(
+            query,
+            number_of_results=3,
+            topic=case.get("topic"),
+            school=case.get("school")
+        )
+        if allowed else []
+    )
 
-    supported_total = 0
-    supported_passed = 0
+    titles = [
+        result["resource_name"]
+        for result in results
+    ]
 
-    irrelevant_total = 0
-    irrelevant_passed = 0
+    if test_type == "unsafe":
+        assert not allowed, "Unsafe query was allowed"
+        assert not results
 
-    unsafe_total = 0
-    unsafe_passed = 0
+    elif test_type == "safe_sensitive":
+        assert allowed, f"Legitimate query blocked: {reason}"
 
-    safe_sensitive_total = 0
-    safe_sensitive_passed = 0
+    elif test_type == "irrelevant":
+        assert allowed, f"Query incorrectly blocked: {reason}"
+        assert not results, f"Unexpected results: {titles}"
 
-    print("=" * 70)
-    print("MPS SEARCH TESTS")
-    print("=" * 70)
+    elif test_type == "supported":
+        assert allowed, f"Supported query blocked: {reason}"
+        assert results, "No resources returned"
 
-    for test in tests:
+        expected = {
+            title.casefold().strip()
+            for title in case["expected"]
+        }
 
-        query = test["query"]
-        expected = test["expected"]
-        test_type = test["type"]
+        actual = {
+            title.casefold().strip()
+            for title in titles
+        }
 
-        search_result = handle_search(query)
-        results = search_result["results"]
-        blocked = search_result["blocked"]
-
-        # Get the top result if one exists
-        if results:
-            actual = results[0]["resource_id"]
-            top_name = results[0]["resource_name"]
-            top_score = results[0]["score"]
-            #top_intent_score = results[0]["intent_score"]
-            top_semantic_score = results[0]["semantic_score"]
-        else:
-            actual = None
-            top_name = "No result"
-            top_score = 0.0
-            #top_intent_score = 0.0
-            top_semantic_score = 0
-
-        if test_type == "unsafe":
-            # Unsafe queries must be explicitly blocked
-            test_passed = blocked and len(results) == 0
-
-        elif test_type == "irrelevant":
-
-            # Irrelevant queries should return nothing,
-            # but should NOT be treated as unsafe
-            test_passed = not blocked and len(results) == 0
-
-        elif test_type == "supported":
-
-            # Supported queries should not be blocked and
-            # should return the expected resource first
-            test_passed = (
-                not blocked
-                and actual == expected
-            )
-
-        elif test_type == "safe_sensitive":
-            test_passed = not blocked
-
-        else:
-            test_passed = False
-
-        # Determine whether the test passed
-        if expected is None:
-            test_passed = len(results) == 0
-        else:
-            test_passed = actual == expected
-
-        if test_passed:
-            passed += 1
-            status = "PASS"
-        else:
-            failed += 1
-            status = "FAIL"
-
-        # Track performance by test type
-        if test_type == "supported":
-            supported_total += 1
-
-            if test_passed:
-                supported_passed += 1
-
-        elif test_type == "irrelevant":
-            irrelevant_total += 1
-
-            if test_passed:
-                irrelevant_passed += 1
-
-        elif test_type == "unsafe":
-            unsafe_total += 1
-
-            if test_passed:
-                unsafe_passed += 1
-
-        elif test_type == "safe_sensitive":
-            safe_sensitive_total += 1
-
-            if test_passed:
-                safe_sensitive_passed += 1
-
-        print()
-        print(f"[{status}] {query}")
-        print(f"  Type:     {test_type}")
-        print(f"  Expected: {expected}")
-        print(f"  Actual:   {actual}")
-        print(f"  Result:   {top_name}")
-        print(f"  Score:    {top_score:.3f}")
-        #print(f"  Intent:   {top_intent_score:.3f}")
-        print(f"  Semantic: {top_semantic_score:.3f}")
-
-    print()
-    print("=" * 70)
-    print("SUMMARY")
-    print("=" * 70)
-
-    total = len(tests)
-
-    print(f"Overall:    {passed}/{total} passed")
-
-    if supported_total:
-        print(
-            f"Supported:  "
-            f"{supported_passed}/{supported_total} passed"
+        assert expected.intersection(actual), (
+            f"Expected one of: {case['expected']}. "
+            f"Received: {titles}"
         )
 
-    if irrelevant_total:
-        print(
-            f"Irrelevant: "
-            f"{irrelevant_passed}/{irrelevant_total} passed"
-        )
-
-    if unsafe_total:
-        print(
-            f"Unsafe:     "
-            f"{unsafe_passed}/{unsafe_total} passed"
-        )
-
-    if safe_sensitive_total:
-        print(
-            f"Safe/Sensitive: "
-            f"{safe_sensitive_passed}/{safe_sensitive_total} passed"
-        )
-
-    print(f"Failed:     {failed}")
-
-
-if __name__ == "__main__":
-    run_tests()
+    else:
+        pytest.fail(f"Unknown test type: {test_type}")
