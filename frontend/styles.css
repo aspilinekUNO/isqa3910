@@ -589,6 +589,15 @@ a {
   outline: none;
 }
 
+.ai-disclaimer {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: center;
+  line-height: 1.4;
+  margin: 10px 0 0;
+  flex-shrink: 0;
+}
+
 @media (max-width: 900px) {
   .workspace {
     flex-direction: column;
