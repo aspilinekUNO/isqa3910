@@ -13,9 +13,12 @@ from topics import TOPICS
 
 from pydantic import BaseModel
 from search import search_resources, check_query_safety
-from mps_data import is_numbered_policy, load_resources
+from mps_data import get_resource, is_numbered_policy, load_resources
 from backend.app.admin import PRIVACY_PLACEHOLDER, router as admin_router
-from backend.app.chat_history import get_history, save_exchange
+from backend.app.chat_history import (
+    ConversationNotFound, add_bookmark, get_history, list_bookmarks,
+    list_conversations, remove_bookmark, save_exchange,
+)
 from backend.app.users import (
     IdentityConflict, canonical_object_id, find_active_user,
     provision_app_service_user, update_last_login,
@@ -39,6 +42,7 @@ class SearchRequest(BaseModel):
     query: str
     topic: str | None = None
     school: str | None = None
+    conversation_id: str | None = None
 
 
 @app.middleware("http")
@@ -49,7 +53,7 @@ async def always_revalidate_frontend(request, call_next):
     path = request.url.path
     if path == "/" or path == "/api/admin" or path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
-    elif path == "/api/search" or path.startswith("/api/auth/") or path == "/api/chat/history":
+    elif path == "/api/search" or path.startswith(("/api/auth/", "/api/chat/", "/api/bookmarks")):
         response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -227,13 +231,17 @@ def search_mps(
             school=search_request.school,
         )
 
-    created_at = save_exchange(
-        user["user_id"],
-        search_request.query if allowed else PRIVACY_PLACEHOLDER,
-        search_request.topic,
-        not allowed,
-        results,
-    )
+    try:
+        created_at, conversation_id = save_exchange(
+            user["user_id"],
+            search_request.query if allowed else PRIVACY_PLACEHOLDER,
+            search_request.topic,
+            not allowed,
+            results,
+            search_request.conversation_id,
+        )
+    except ConversationNotFound as error:
+        raise HTTPException(status_code=404, detail="Conversation not found.") from error
 
     return {
         "query": search_request.query,
@@ -241,6 +249,7 @@ def search_mps(
         "reason": reason,
         "results": results,
         "created_at": created_at,
+        "conversation_id": conversation_id,
     }
 
 
@@ -248,6 +257,54 @@ def search_mps(
 def chat_history(request: Request):
     user = require_session_user(request)
     return {"exchanges": get_history(user["user_id"])}
+
+
+@app.get("/api/chat/conversations")
+def conversations(request: Request):
+    user = require_session_user(request)
+    return {"conversations": list_conversations(user["user_id"])}
+
+
+@app.get("/api/chat/conversations/{conversation_id}")
+def conversation_history(conversation_id: str, request: Request):
+    user = require_session_user(request)
+    try:
+        return {"exchanges": get_history(user["user_id"], conversation_id)}
+    except ConversationNotFound as error:
+        raise HTTPException(status_code=404, detail="Conversation not found.") from error
+
+
+@app.get("/api/bookmarks")
+def bookmarks(request: Request):
+    user = require_session_user(request)
+    resources = []
+    for resource_id in list_bookmarks(user["user_id"]):
+        resource = get_resource(resource_id)
+        if resource and _tree_resource_link_kind(resource["source_url"]):
+            resources.append({
+                "resource_id": resource_id, "resource_name": resource["resource_name"],
+                "source_url": resource["source_url"],
+            })
+        else:
+            resources.append({"resource_id": resource_id, "resource_name": "Resource unavailable", "source_url": None})
+    return {"bookmarks": resources}
+
+
+@app.put("/api/bookmarks/{resource_id}")
+def bookmark_resource(resource_id: str, request: Request):
+    user = require_session_user(request)
+    resource = get_resource(resource_id)
+    if not resource or not _tree_resource_link_kind(resource["source_url"]):
+        raise HTTPException(status_code=404, detail="Resource not found.")
+    add_bookmark(user["user_id"], resource_id)
+    return {"saved": True}
+
+
+@app.delete("/api/bookmarks/{resource_id}")
+def unbookmark_resource(resource_id: str, request: Request):
+    user = require_session_user(request)
+    remove_bookmark(user["user_id"], resource_id)
+    return {"saved": False}
 
 @app.get("/api/health")
 def health_check() -> dict[str, str]:

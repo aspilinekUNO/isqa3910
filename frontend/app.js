@@ -11,6 +11,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const resetFiltersButton = document.getElementById('reset-filters');
   const visitSchoolButton = document.getElementById('visit-school-site');
   const chatWindow = document.getElementById('chat-window');
+  const newChatButton = document.getElementById('new-chat');
+  const chatHistory = document.getElementById('chat-history');
+  const chatHistoryStatus = document.getElementById('chat-history-status');
+  const bookmarksContainer = document.getElementById('bookmarks');
+  const bookmarksStatus = document.getElementById('bookmarks-status');
   const informationTreeContainer = document.getElementById('information-tree');
   const defaultSchoolName = 'District';
   let schoolOptions = [];
@@ -24,10 +29,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   const sendButton = questionForm?.querySelector('button[type="submit"]');
   let authVersion = 0;
   let currentUserId = null;
+  let currentConversationId = null;
+  let conversations = [];
+  let bookmarks = [];
+  let bookmarksLoaded = false;
+  let bookmarkBusy = false;
+  let chatControlsEnabled = false;
 
   const setComposerEnabled = (enabled) => {
     if (questionInput) questionInput.disabled = !enabled;
     if (sendButton) sendButton.disabled = !enabled;
+    chatControlsEnabled = enabled;
+    newChatButton.disabled = !enabled;
+    chatHistory.querySelectorAll('button').forEach((button) => { button.disabled = !enabled; });
   };
   setComposerEnabled(false);
 
@@ -503,6 +517,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const card = document.createElement('div');
       card.className = 'resource-card';
 
+      const heading = document.createElement('div');
+      heading.className = 'resource-heading';
       const title = document.createElement('h3');
       title.className = 'resource-title';
 
@@ -513,6 +529,19 @@ document.addEventListener('DOMContentLoaded', async () => {
       titleLink.textContent = `${result.resource_name} ↗`;
 
       title.appendChild(titleLink);
+      heading.appendChild(title);
+
+      if (result.resource_id) {
+        const bookmark = document.createElement('button');
+        bookmark.type = 'button';
+        bookmark.className = 'bookmark-button';
+        bookmark.dataset.resourceId = result.resource_id;
+        bookmark.dataset.resourceName = result.resource_name;
+        bookmark.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h12v17l-6-4-6 4z"></path></svg>';
+        bookmark.addEventListener('click', () => toggleBookmark(result.resource_id));
+        heading.appendChild(bookmark);
+        updateBookmarkButton(bookmark);
+      }
 
       const category = document.createElement('div');
       category.className = 'resource-category';
@@ -545,7 +574,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         result.resource_type || '';
 
       metadata.append(school, type);
-      card.append(title, metadata, category);
+      card.append(heading, metadata, category);
 
       // Feedback is associated with a stable catalog ID, never with a display title.
       if (result.resource_id) {
@@ -641,6 +670,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           school: searchSchool === 'District'
             ? null
             : searchSchool,
+          conversation_id: currentConversationId,
         })
       });
 
@@ -648,7 +678,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const data = await response.json();
       if (version !== authVersion) return;
+      currentConversationId = data.conversation_id;
       renderExchangeReply(data, question, searchTopic);
+      await loadConversations(version, userId);
 
     } catch (error) {
       console.error(error);
@@ -688,6 +720,148 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
+  const renderConversations = () => {
+    chatHistory.replaceChildren();
+    conversations.forEach((conversation) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'history-item';
+      button.classList.toggle('active', conversation.id === currentConversationId);
+      button.textContent = conversation.id === 'legacy' ? `Previous chat: ${conversation.title}` : conversation.title;
+      button.setAttribute('aria-pressed', String(conversation.id === currentConversationId));
+      button.disabled = !chatControlsEnabled;
+      button.addEventListener('click', () => openConversation(conversation.id));
+      chatHistory.appendChild(button);
+    });
+  };
+
+  const loadConversations = async (version, userId) => {
+    try {
+      const response = await fetch('/api/chat/conversations', { headers: { 'X-Expected-User': userId } });
+      if (!response.ok) throw new Error(`Chat list request failed: ${response.status}`);
+      const data = await response.json();
+      if (version !== authVersion) return;
+      conversations = data.conversations;
+      renderConversations();
+      chatHistoryStatus.textContent = conversations.length ? '' : 'No saved chats yet.';
+    } catch (error) {
+      console.error('Unable to load chats:', error);
+      if (version === authVersion) chatHistoryStatus.textContent = 'Unable to load chats. Reload to try again.';
+    }
+  };
+
+  const openConversation = async (conversationId) => {
+    const version = authVersion;
+    setComposerEnabled(false);
+    try {
+      const response = await fetch(`/api/chat/conversations/${encodeURIComponent(conversationId)}`, {
+        headers: { 'X-Expected-User': currentUserId },
+      });
+      if (!response.ok) throw new Error(`Chat request failed: ${response.status}`);
+      const data = await response.json();
+      if (version !== authVersion) return;
+      currentConversationId = conversationId;
+      chatWindow.replaceChildren();
+      data.exchanges.forEach((exchange) => {
+        renderMessage('user', exchange.query, null, exchange.created_at);
+        renderExchangeReply(exchange, exchange.query, exchange.topic);
+      });
+      renderConversations();
+      chatHistoryStatus.textContent = '';
+    } catch (error) {
+      console.error('Unable to load chat:', error);
+      if (version === authVersion) chatHistoryStatus.textContent = 'Unable to open chat. Please try again.';
+    } finally {
+      if (version === authVersion) setComposerEnabled(true);
+    }
+  };
+
+  const updateBookmarkButton = (button) => {
+    const saved = bookmarks.some((item) => item.resource_id === button.dataset.resourceId);
+    const label = `${saved ? 'Remove bookmark' : 'Bookmark'}: ${button.dataset.resourceName}`;
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.setAttribute('aria-pressed', String(saved));
+    button.disabled = !bookmarksLoaded || bookmarkBusy;
+  };
+
+  const renderBookmarks = () => {
+    bookmarksContainer.replaceChildren();
+    bookmarks.forEach((resource) => {
+      const item = document.createElement('div');
+      item.className = 'bookmark-item';
+      const label = document.createElement(resource.source_url ? 'a' : 'span');
+      label.textContent = resource.resource_name;
+      if (resource.source_url) {
+        label.href = resource.source_url;
+        label.target = '_blank';
+        label.rel = 'noopener noreferrer';
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'bookmark-remove';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', `Remove bookmark: ${resource.resource_name}`);
+      remove.disabled = !bookmarksLoaded || bookmarkBusy;
+      remove.addEventListener('click', () => toggleBookmark(resource.resource_id));
+      item.append(label, remove);
+      bookmarksContainer.appendChild(item);
+    });
+    document.querySelectorAll('.bookmark-button').forEach(updateBookmarkButton);
+  };
+
+  const loadBookmarks = async (version, userId) => {
+    try {
+      const response = await fetch('/api/bookmarks', { headers: { 'X-Expected-User': userId } });
+      if (!response.ok) throw new Error(`Bookmarks request failed: ${response.status}`);
+      const data = await response.json();
+      if (version !== authVersion) return;
+      bookmarks = data.bookmarks;
+      bookmarksLoaded = true;
+      bookmarksStatus.textContent = bookmarks.length ? '' : 'No bookmarks yet.';
+    } catch (error) {
+      console.error('Unable to load bookmarks:', error);
+      if (version === authVersion) {
+        bookmarksLoaded = false;
+        bookmarksStatus.textContent = 'Unable to load bookmarks. Reload to try again.';
+      }
+    }
+    if (version === authVersion) renderBookmarks();
+  };
+
+  const toggleBookmark = async (resourceId) => {
+    if (bookmarkBusy || !bookmarksLoaded) return;
+    const version = authVersion;
+    const userId = currentUserId;
+    const saved = bookmarks.some((item) => item.resource_id === resourceId);
+    bookmarkBusy = true;
+    renderBookmarks();
+    try {
+      const response = await fetch(`/api/bookmarks/${encodeURIComponent(resourceId)}`, {
+        method: saved ? 'DELETE' : 'PUT',
+        headers: { 'X-Expected-User': userId },
+      });
+      if (!response.ok) throw new Error(`Bookmark request failed: ${response.status}`);
+      if (version === authVersion) await loadBookmarks(version, userId);
+    } catch (error) {
+      console.error('Unable to save bookmark:', error);
+      if (version === authVersion) bookmarksStatus.textContent = 'Unable to update bookmark. Please try again.';
+    } finally {
+      if (version === authVersion) {
+        bookmarkBusy = false;
+        renderBookmarks();
+      }
+    }
+  };
+
+  newChatButton.addEventListener('click', () => {
+    currentConversationId = null;
+    chatWindow.replaceChildren();
+    seedWelcomeMessage();
+    renderConversations();
+    questionInput.focus();
+  });
+
   const showApplication = async (user) => {
     const version = ++authVersion;
     currentUserId = user.user_id;
@@ -708,28 +882,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     loginScreen.hidden = true;
     application.hidden = false;
     chatWindow.replaceChildren();
+    currentConversationId = null;
+    conversations = [];
+    bookmarks = [];
+    bookmarksLoaded = false;
+    bookmarkBusy = false;
+    renderConversations();
+    renderBookmarks();
     setComposerEnabled(false);
     informationTreeData = null;
     loadInformationTree(user, version);
 
-    try {
-      const response = await fetch('/api/chat/history', {
-        headers: { 'X-Expected-User': user.user_id },
-      });
-      if (!response.ok) throw new Error(`History request failed: ${response.status}`);
-      const data = await response.json();
-      if (version !== authVersion) return;
-      data.exchanges.forEach((exchange) => {
-        renderMessage('user', exchange.query, null, exchange.created_at);
-        renderExchangeReply(exchange, exchange.query, exchange.topic);
-      });
+    await Promise.all([loadConversations(version, user.user_id), loadBookmarks(version, user.user_id)]);
+    if (version !== authVersion) return;
+    if (conversations.length) {
+      await openConversation(conversations[0].id);
+    } else {
       seedWelcomeMessage();
       setComposerEnabled(true);
-    } catch (error) {
-      console.error('Unable to load chat history:', error);
-      if (version === authVersion) {
-        renderMessage('assistant', 'Unable to load chat history. Reload the page to try again.', null);
-      }
     }
   };
 

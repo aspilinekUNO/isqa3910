@@ -129,6 +129,70 @@ def test_database_failure_is_not_reported_as_success(app_module):
         assert response.status_code == 500
 
 
+def test_conversations_are_separate_and_private(app_module):
+    with TestClient(app_module.app) as teacher, TestClient(app_module.app) as secretary:
+        assert teacher.get("/api/chat/conversations").status_code == 401
+        login(teacher, "teacher")
+        login(secretary, "secretary")
+        first = teacher.post("/api/search", json={"query": "benefits"}).json()["conversation_id"]
+        second = teacher.post("/api/search", json={"query": "calendar"}).json()["conversation_id"]
+        assert first != second
+        assert teacher.post("/api/search", json={"query": "more", "conversation_id": first}).status_code == 200
+        chats = teacher.get("/api/chat/conversations").json()["conversations"]
+        assert [chat["id"] for chat in chats] == [first, second]
+        assert chats[0]["title"] == "benefits"
+        exchanges = teacher.get(f"/api/chat/conversations/{first}").json()["exchanges"]
+        assert [exchange["query"] for exchange in exchanges] == ["benefits", "more"]
+        assert secretary.get("/api/chat/conversations").json()["conversations"] == []
+        assert secretary.get(f"/api/chat/conversations/{first}").status_code == 404
+        assert secretary.post("/api/search", json={"query": "intrusion", "conversation_id": first}).status_code == 404
+        assert len(teacher.get(f"/api/chat/conversations/{first}").json()["exchanges"]) == 2
+        assert teacher.post("/api/auth/logout").status_code == 200
+        login(teacher, "teacher")
+        assert teacher.get(f"/api/chat/conversations/{first}").json()["exchanges"] == exchanges
+
+
+def test_existing_history_is_accessible_as_legacy_conversation(app_module, tmp_path):
+    with sqlite3.connect(tmp_path / "chat.db") as db:
+        db.execute("""CREATE TABLE ChatHistory (
+            ChatID INTEGER PRIMARY KEY AUTOINCREMENT, UserIdentifier TEXT NOT NULL,
+            Question TEXT NOT NULL, Topic TEXT, Blocked INTEGER NOT NULL,
+            Results TEXT NOT NULL, CreatedAt TEXT NOT NULL
+        )""")
+        db.execute("""INSERT INTO ChatHistory
+            (UserIdentifier, Question, Topic, Blocked, Results, CreatedAt)
+            VALUES (?, ?, ?, ?, ?, ?)""",
+            ("demo-teacher", "old question", "Staff", 0, "[]", "2026-01-01"))
+    with TestClient(app_module.app) as client:
+        login(client, "teacher")
+        chats = client.get("/api/chat/conversations").json()["conversations"]
+        assert chats[0]["id"] == "legacy"
+        assert client.get("/api/chat/conversations/legacy").json()["exchanges"][0]["query"] == "old question"
+        assert client.post("/api/search", json={"query": "follow up", "conversation_id": "legacy"}).status_code == 200
+        assert len(client.get("/api/chat/conversations/legacy").json()["exchanges"]) == 2
+
+
+def test_bookmarks_persist_and_are_private(app_module, monkeypatch):
+    resource = {"resource_name": "Benefits", "source_url": "https://example.test/benefits"}
+    monkeypatch.setattr(app_module, "get_resource", lambda resource_id: resource if resource_id == "HR-001" else None)
+    with TestClient(app_module.app) as teacher, TestClient(app_module.app) as secretary:
+        assert teacher.get("/api/bookmarks").status_code == 401
+        login(teacher, "teacher")
+        login(secretary, "secretary")
+        assert teacher.put("/api/bookmarks/unknown").status_code == 404
+        assert teacher.put("/api/bookmarks/HR-001").status_code == 200
+        assert teacher.put("/api/bookmarks/HR-001").status_code == 200
+        assert len(teacher.get("/api/bookmarks").json()["bookmarks"]) == 1
+        assert secretary.get("/api/bookmarks").json()["bookmarks"] == []
+        assert secretary.delete("/api/bookmarks/HR-001").status_code == 200
+        assert len(teacher.get("/api/bookmarks").json()["bookmarks"]) == 1
+        assert teacher.post("/api/auth/logout").status_code == 200
+        login(teacher, "teacher")
+        assert teacher.get("/api/bookmarks").json()["bookmarks"][0]["resource_name"] == "Benefits"
+        assert teacher.delete("/api/bookmarks/HR-001").status_code == 200
+        assert teacher.get("/api/bookmarks").json()["bookmarks"] == []
+
+
 def test_search_forwards_school_and_validates_topic(app_module, monkeypatch):
     calls = []
     monkeypatch.setattr(

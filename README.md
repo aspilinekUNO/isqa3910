@@ -238,10 +238,15 @@ FastAPI API documentation is available at:
 http://localhost:8000/docs
 ```
 
-### Chat history
+### Chats and bookmarks
 
-Search questions and their result snapshots are saved per authenticated user and
-restored after signing in. Queries blocked by the existing student-privacy check
+Search questions and their result snapshots are saved in conversations per
+authenticated user. Use **New chat** and the left-hand chat list to start and
+reopen conversations. Earlier ungrouped history appears as one previous chat.
+Use **Bookmark** on a result to save it to the left-hand list; bookmarks can
+also be removed. Bookmarks refer to catalog IDs, so a removed catalog resource
+is shown as unavailable. Both chats and bookmarks persist across sign-ins.
+Queries blocked by the existing student-privacy check
 are stored as `[withheld for privacy]` instead of the original text. That check
 is limited and does not guarantee that other questions contain no sensitive data.
 Searches that fail before they are saved cannot be restored.
@@ -254,10 +259,13 @@ migration once (or again safely):
 
 ```bash
 sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i "./migrate_chat_history.sql" -b
+sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i "./migrate_conversations_bookmarks.sql" -b
 ```
 
-New databases created with `azure_schema.sql` already include the table. The
-application's database principal needs SELECT and INSERT access to `ChatHistory`.
+New databases created with `azure_schema.sql` already include both tables. The
+application's database principal needs SELECT and INSERT access to `ChatHistory`,
+and SELECT, INSERT, and DELETE access to `Bookmarks`. The migration grants these
+permissions to `db_user_manager` if that role exists.
 Existing browser-only conversations cannot be recovered.
 
 The backend health endpoint is available at:

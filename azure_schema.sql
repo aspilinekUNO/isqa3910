@@ -87,7 +87,15 @@ CREATE TABLE [dbo].[ChatHistory] (
     [Blocked] BIT NOT NULL,
     [Results] NVARCHAR(MAX) NOT NULL,
     [CreatedAt] NVARCHAR(35) NOT NULL,
+    [ConversationID] VARCHAR(36) NULL,
     INDEX idx_chat_history_user NONCLUSTERED ([UserIdentifier], [ChatID])
+);
+
+CREATE TABLE [dbo].[Bookmarks] (
+    [UserIdentifier] NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    [ResourceID] NVARCHAR(120) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    [CreatedAt] NVARCHAR(35) NOT NULL,
+    PRIMARY KEY ([UserIdentifier], [ResourceID])
 );
 
 -- ========== INFORMATION TREE TABLES ==========
@@ -340,4 +348,5 @@ GRANT SELECT, INSERT, UPDATE ON [dbo].[UserSessions] TO db_user_manager;
 GRANT SELECT, INSERT ON [dbo].[UserSearchHistory] TO db_user_manager;
 GRANT SELECT, INSERT, UPDATE ON [dbo].[UserPreferences] TO db_user_manager;
 GRANT SELECT, INSERT ON [dbo].[ChatHistory] TO db_user_manager;
+GRANT SELECT, INSERT, DELETE ON [dbo].[Bookmarks] TO db_user_manager;
 GRANT EXECUTE ON [dbo].[sp_LogSearch] TO db_user_manager;

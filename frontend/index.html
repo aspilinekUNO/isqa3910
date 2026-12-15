@@ -96,11 +96,19 @@
 
         <main class="workspace">
           <aside class="sidebar">
-            <div class="sidebar-header">Information tree</div>
-
-            <div id="information-tree" class="info-tree" aria-label="Information tree">
-              <p class="tree-status">Loading information tree...</p>
-            </div>
+            <button type="button" class="new-chat" id="new-chat">+ New chat</button>
+            <div class="sidebar-header">Chats</div>
+            <div id="chat-history" class="chat-history" aria-label="Saved chats"></div>
+            <p id="chat-history-status" class="sidebar-status" role="status"></p>
+            <div class="sidebar-header sidebar-section">Bookmarks</div>
+            <div id="bookmarks" class="bookmarks" aria-label="Bookmarked resources"></div>
+            <p id="bookmarks-status" class="sidebar-status" role="status"></p>
+            <details class="sidebar-section" open>
+              <summary class="sidebar-header">Information tree</summary>
+              <div id="information-tree" class="info-tree" aria-label="Information tree">
+                <p class="tree-status">Loading information tree...</p>
+              </div>
+            </details>
           </aside>
 
           <section class="chat-panel" aria-label="Assistant chat">
