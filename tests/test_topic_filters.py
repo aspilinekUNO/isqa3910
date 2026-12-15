@@ -9,6 +9,12 @@ from backend.app import main
 from topics import TOPICS, topic_matches
 
 
+@pytest.fixture(autouse=True)
+def isolate_search_endpoint(monkeypatch):
+    monkeypatch.setattr(main, "require_session_user", lambda request: {"user_id": "teacher"})
+    monkeypatch.setattr(main, "save_exchange", lambda *args: "test-time")
+
+
 def _request_with_user():
     return Request({
         "type": "http",

@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loginScreen = document.getElementById('login-screen');
   const application = document.getElementById('application');
   const loginButton = document.getElementById('login-button');
+  const adminDashboardButton = document.getElementById('admin-dashboard-button');
   const currentUser = document.getElementById('current-user');
   const profileDetails = document.getElementById('profile-details');
   const sendButton = questionForm?.querySelector('button[type="submit"]');
@@ -97,6 +98,76 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     renderSchoolMenu(schoolOptions);
     syncSchoolSummary();
+  };
+
+  function renderInformationTree(tree) {
+    if (!informationTreeContainer) return;
+    informationTreeContainer.replaceChildren();
+    const school = getSelectedSchool();
+    const scopes = Object.entries(tree.children).filter(([name]) =>
+      name === 'District' || name === 'Shared Resources' || name === school
+    );
+    if (!scopes.length) {
+      informationTreeContainer.textContent = 'No resources are available for this school.';
+      return;
+    }
+
+    const addNode = (parent, name, node, depth) => {
+      const details = document.createElement('details');
+      details.className = depth === 0 ? 'tree-group' : 'tree-subcategory';
+      const summary = document.createElement('summary');
+      summary.textContent = `${name} (${node.count})`;
+      details.appendChild(summary);
+      details.addEventListener('toggle', () => {
+        if (!details.open || details.dataset.loaded) return;
+        details.dataset.loaded = 'true';
+        const list = document.createElement('ul');
+        list.className = 'tree-list';
+        Object.entries(node.children || {}).sort(([a], [b]) => a.localeCompare(b)).forEach(([childName, child]) => {
+          const item = document.createElement('li');
+          addNode(item, childName, child, depth + 1);
+          list.appendChild(item);
+        });
+        (node.resources || []).forEach((resource) => {
+          const item = document.createElement('li');
+          item.className = 'tree-resource';
+          const link = document.createElement('a');
+          link.className = 'tree-resource-link';
+          link.href = resource.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = resource.title;
+          link.dataset.resourceId = resource.id;
+          item.appendChild(link);
+          list.appendChild(item);
+        });
+        details.appendChild(list);
+      });
+      parent.appendChild(details);
+    };
+
+    scopes.sort(([a], [b]) => a.localeCompare(b)).forEach(([name, node]) => {
+      addNode(informationTreeContainer, name, node, 0);
+    });
+  }
+
+  const loadInformationTree = async (user, version) => {
+    informationTreeContainer.textContent = 'Loading information tree...';
+    try {
+      const response = await fetch('/api/information-tree', {
+        headers: { 'X-Expected-User': user.user_id },
+      });
+      if (!response.ok) throw new Error(`Information tree request failed: ${response.status}`);
+      const tree = await response.json();
+      if (version !== authVersion) return;
+      informationTreeData = tree;
+      renderInformationTree(tree);
+    } catch (error) {
+      console.error('Unable to load information tree:', error);
+      if (version === authVersion) {
+        informationTreeContainer.textContent = 'Unable to load information tree. Reload the page to try again.';
+      }
+    }
   };
 
   const buildAssistantReply = (question) => {
@@ -524,7 +595,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
-  const addAssistantReply = async (question, version, userId) => {
   const showLoadingIndicator = () => {
     const messageRow = document.createElement('div');
     messageRow.className = 'message-row assistant-row';
@@ -553,7 +623,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return messageRow;
   };
 
-  const addAssistantReply = async (question) => {
+  const addAssistantReply = async (question, version, userId) => {
     // Remember the topic at the moment of the search, even if it is changed later.
     const searchTopic = topicValue();
     const searchSchool = getSelectedSchool();
@@ -586,15 +656,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderMessage('assistant', 'The search failed or your session changed. Reload to check your history before retrying.', null);
       }
     } finally {
-      if (version === authVersion) setComposerEnabled(true);
-
-      renderMessage(
-        'assistant',
-        'I was unable to search MPS resources.',
-        null
-      );
-    } finally {
       loadingIndicator.remove();
+      if (version === authVersion) setComposerEnabled(true);
     }
   };
 
@@ -628,6 +691,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const showApplication = async (user) => {
     const version = ++authVersion;
     currentUserId = user.user_id;
+    adminDashboardButton.hidden = user.role !== 'administrator';
     currentUser.textContent = user.display_name;
     profileDetails.replaceChildren();
     [
@@ -645,6 +709,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     application.hidden = false;
     chatWindow.replaceChildren();
     setComposerEnabled(false);
+    informationTreeData = null;
+    loadInformationTree(user, version);
 
     try {
       const response = await fetch('/api/chat/history', {
@@ -672,6 +738,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     application.hidden = true;
     loginScreen.hidden = false;
     adminDashboardButton.hidden = true;
+    informationTreeData = null;
+    informationTreeContainer.replaceChildren();
   };
 
   const checkAuthentication = async () => {
@@ -705,6 +773,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   loginButton.addEventListener('click', login);
+  const handleTreeLink = (event) => {
+    const link = event.target.closest('a[data-resource-id]');
+    if (link && (event.type === 'click' || event.button === 1)) showTreeFeedback(link);
+  };
+  informationTreeContainer.addEventListener('click', handleTreeLink);
+  informationTreeContainer.addEventListener('auxclick', handleTreeLink);
 
   checkAuthentication();
 
@@ -800,20 +874,13 @@ logoutButton.addEventListener('click', logout);
       questionInput.placeholder = 'Ask a question...';
 
       setComposerEnabled(false);
-      addAssistantReply(value, authVersion, currentUserId);
-      sendButton.disabled = true;
-
-      try {
-        await addAssistantReply(value);
-      } finally {
-        sendButton.disabled = false;
-      }
+      await addAssistantReply(value, authVersion, currentUserId);
     });
   }
 
   
   // Collect feedback for resources opened through the Information Tree.
-  const showTreeFeedback = (link) => {
+  function showTreeFeedback(link) {
     const resourceId = link.dataset.resourceId;
     const resourceName = link.textContent.trim();
 
@@ -837,14 +904,6 @@ logoutButton.addEventListener('click', logout);
     if (chatWindow) {
       chatWindow.scrollTop = chatWindow.scrollHeight;
     }
-  };
-
-  document.querySelectorAll('.info-tree a[data-resource-id]').forEach((link) => {
-    link.addEventListener('click', () => showTreeFeedback(link));
-    // Middle-click / open-in-new-tab does not fire "click".
-    link.addEventListener('auxclick', (event) => {
-      if (event.button === 1) showTreeFeedback(link);
-    });
-  });
+  }
 
 });

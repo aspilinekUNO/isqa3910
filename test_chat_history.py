@@ -127,3 +127,51 @@ def test_database_failure_is_not_reported_as_success(app_module):
         with patch.object(app_module, "save_exchange", side_effect=RuntimeError("database down")):
             response = client.post("/api/search", json={"query": "benefits"})
         assert response.status_code == 500
+
+
+def test_search_forwards_school_and_validates_topic(app_module, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        app_module, "search_resources",
+        lambda query, number_of_results, topic, school: calls.append((query, topic, school)) or [],
+    )
+    with TestClient(app_module.app) as client:
+        login(client, "teacher")
+        response = client.post("/api/search", json={
+            "query": "school forms", "topic": "General", "school": "Abbott Elementary School",
+        })
+        assert response.status_code == 200
+        assert calls == [("school forms", "General", "Abbott Elementary School")]
+        assert client.post("/api/search", json={"query": "test", "topic": "unknown"}).status_code == 422
+        assert len(calls) == 1
+
+
+def test_tree_feedback_and_admin_use_authenticated_profile(app_module, monkeypatch, tmp_path):
+    from backend.app import admin
+
+    resource = {
+        "resource_id": "TEST-001", "resource_name": "Test resource",
+        "source_url": "https://example.test/resource", "resource_type": "Web page/direct link",
+        "hierarchy": ["District", "Staff"], "scope": "District", "scope_name": "District",
+    }
+    monkeypatch.setattr(app_module, "load_resources", lambda: [resource])
+    monkeypatch.setattr(admin, "get_resource", lambda resource_id: resource if resource_id == "TEST-001" else None)
+    monkeypatch.setattr(admin, "DB_PATH", tmp_path / "feedback.db")
+    monkeypatch.setenv("MPS_ADMIN_USERNAME", "admin")
+    monkeypatch.setenv("MPS_ADMIN_PASSWORD", "test-password")
+    app_module.load_information_tree_data.cache_clear()
+    try:
+        with TestClient(app_module.app) as client:
+            assert client.get("/api/information-tree").status_code == 401
+            assert client.post("/api/feedback", json={"resource_id": "TEST-001", "rating": 5}).status_code == 401
+            login(client, "teacher")
+            tree = client.get("/api/information-tree")
+            assert tree.status_code == 200
+            assert tree.json()["children"]["District"]["children"]["Staff"]["resources"][0]["id"] == "TEST-001"
+            assert client.post("/api/feedback", json={"resource_id": "TEST-001", "rating": 5}).status_code == 201
+            assert client.get("/api/admin", auth=("admin", "test-password")).status_code == 403
+            with sqlite3.connect(tmp_path / "chat.db") as db:
+                db.execute("UPDATE Users SET Role = 'administrator' WHERE EntraObjectID = ?", (TEACHER,))
+            assert client.get("/api/admin", auth=("admin", "test-password")).status_code == 200
+    finally:
+        app_module.load_information_tree_data.cache_clear()

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from topics import TOPICS
 from mps_data import load_resources, get_resource
+from .auth.current_user import require_session_user
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -104,8 +105,10 @@ def require_admin(request: Request, credentials: HTTPBasicCredentials = Depends(
                             detail='Administrator credentials required',
                             headers={'WWW-Authenticate': 'Basic realm="MPS Administration"'})
     try:
-        session_user = request.session.get('user')
-    except AssertionError:
+        session_user = require_session_user(request)
+    except HTTPException as error:
+        if error.status_code != 401:
+            raise
         session_user = None
     if not session_user or session_user.get('role') != 'administrator':
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
@@ -140,11 +143,7 @@ class FeedbackSubmission(BaseModel):
 
 @router.post('/feedback', status_code=201)
 def submit_feedback(payload: FeedbackSubmission, request: Request):
-    if request.session.get('user') is None:
-        raise HTTPException(
-            status_code=401,
-            detail='Authentication required.'
-        )
+    require_session_user(request)
     if payload.resource_id == NO_MATCH_ID:
         if payload.access_method != 'search' or not payload.query.strip():
             raise HTTPException(400, 'No-match feedback requires the search question')

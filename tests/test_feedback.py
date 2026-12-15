@@ -8,11 +8,12 @@ import re
 import tempfile
 from pathlib import Path
 
+import pytest
 os.environ['MPS_FEEDBACK_DB'] = str(Path(tempfile.mkdtemp()) / 'feedback_test.sqlite3')
 os.environ['MPS_ADMIN_USERNAME'] = 'testadmin'
 os.environ['MPS_ADMIN_PASSWORD'] = 'test-password-123'
 
-from fastapi import FastAPI, Request  # noqa: E402
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from starlette.middleware.sessions import SessionMiddleware  # noqa: E402
 
@@ -41,6 +42,17 @@ client = TestClient(app)
 assert client.get('/test-login-administrator').status_code == 200
 AUTH = ('testadmin', 'test-password-123')
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def test_authentication(monkeypatch):
+    def require_test_user(request):
+        user = request.session.get('user')
+        if user is None:
+            raise HTTPException(status_code=401, detail='Authentication required.')
+        return user
+
+    monkeypatch.setattr(admin, 'require_session_user', require_test_user)
 
 
 def post(**body):

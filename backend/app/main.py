@@ -1,5 +1,6 @@
 import csv
 import logging
+from functools import lru_cache
 from pathlib import Path
 import os
 from urllib.parse import urlsplit
@@ -12,6 +13,7 @@ from topics import TOPICS
 
 from pydantic import BaseModel
 from search import search_resources, check_query_safety
+from mps_data import is_numbered_policy, load_resources
 from backend.app.admin import PRIVACY_PLACEHOLDER, router as admin_router
 from backend.app.chat_history import get_history, save_exchange
 from backend.app.users import (
@@ -21,10 +23,12 @@ from backend.app.users import (
 
 from starlette.middleware.sessions import SessionMiddleware
 from .auth import app_service, entra
+from .auth.current_user import require_session_user
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
 PROJECT_ROOT = BASE_DIR.parent
+logger = logging.getLogger(__name__)
 app = FastAPI(
     title="Project Backend",
     version="0.1.0",
@@ -34,24 +38,7 @@ app = FastAPI(
 class SearchRequest(BaseModel):
     query: str
     topic: str | None = None
-
-
-def require_session_user(request: Request):
-    if auth_mode == "app_service":
-        identity = app_service.identity_from_request(request)
-        try:
-            user = provision_app_service_user(identity) if identity else None
-        except IdentityConflict as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-    else:
-        object_id = request.session.get("entra_object_id")
-        user = find_active_user(object_id) if object_id else None
-    if user is None:
-        raise HTTPException(status_code=401, detail="Authentication required.")
-    expected_user = request.headers.get("X-Expected-User")
-    if expected_user and expected_user != user["user_id"]:
-        raise HTTPException(status_code=409, detail="Your session changed. Reload the page.")
-    return user
+    school: str | None = None
 
 
 @app.middleware("http")
@@ -72,6 +59,7 @@ platform_auth_enabled = os.getenv("WEBSITE_AUTH_ENABLED", "").lower() == "true"
 auth_mode = os.getenv("AUTH_MODE", "app_service" if platform_auth_enabled else "entra")
 if auth_mode not in ("app_service", "entra"):
     raise RuntimeError("AUTH_MODE must be 'app_service' or 'entra'.")
+app.state.auth_mode = auth_mode
 if auth_mode == "app_service":
     if not platform_auth_enabled or not os.getenv("WEBSITE_SITE_NAME"):
         raise RuntimeError("App Service authentication must be enabled before using app_service mode.")
@@ -205,8 +193,7 @@ def load_information_tree_data():
 
 @app.get("/api/information-tree")
 def get_information_tree(request: Request) -> dict:
-    if request.session.get("user") is None:
-        raise HTTPException(status_code=401, detail="Authentication required.")
+    require_session_user(request)
     try:
         return load_information_tree_data()
     except InformationTreeDataError as error:
@@ -223,6 +210,8 @@ def search_mps(
     request: Request
 ):
     user = require_session_user(request)
+    if search_request.topic and search_request.topic not in TOPICS:
+        raise HTTPException(status_code=422, detail="Unknown topic.")
 
     # Check the query for student privacy/safety concerns
     allowed, reason = check_query_safety(
@@ -235,6 +224,7 @@ def search_mps(
             search_request.query,
             number_of_results=3,
             topic=search_request.topic,
+            school=search_request.school,
         )
 
     created_at = save_exchange(
@@ -268,7 +258,7 @@ def health_check() -> dict[str, str]:
 
 @app.get("/api/auth/login")
 def login(request: Request):
-    if auth_mode == "app_service":
+    if request.app.state.auth_mode == "app_service":
         return RedirectResponse("/.auth/login/aad", status_code=302)
     config = entra.configuration()
     flow = entra.create_client(config).initiate_auth_code_flow(
@@ -281,7 +271,7 @@ def login(request: Request):
 
 @app.get("/api/auth/callback")
 def auth_callback(request: Request):
-    if auth_mode == "app_service":
+    if request.app.state.auth_mode == "app_service":
         raise HTTPException(status_code=404, detail="Not found.")
     flow = request.session.pop("auth_flow", None)
     if not flow:
@@ -315,7 +305,7 @@ def auth_callback(request: Request):
 
 @app.get("/api/auth/me")
 def get_current_user(request: Request):
-    if auth_mode == "app_service":
+    if request.app.state.auth_mode == "app_service":
         identity = app_service.identity_from_request(request)
         try:
             user = provision_app_service_user(identity) if identity else None
@@ -339,7 +329,7 @@ def get_current_user(request: Request):
 
 @app.post("/api/auth/logout")
 def logout(request: Request):
-    if auth_mode == "app_service":
+    if request.app.state.auth_mode == "app_service":
         return {"authenticated": False, "logout_url": "/.auth/logout?post_logout_redirect_uri=/"}
     request.session.clear()
     return {"authenticated": False}

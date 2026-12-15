@@ -23,7 +23,7 @@ def principal(tenant=TENANT, object_id=TEACHER, email="new@example.test", provid
 
 
 def test_auto_provision_restore_and_multitenant_isolation(app_module, monkeypatch):
-    monkeypatch.setattr(app_module, "auth_mode", "app_service")
+    monkeypatch.setattr(app_module.app.state, "auth_mode", "app_service")
     object_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
     other_tenant = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     with TestClient(app_module.app) as client:
@@ -43,7 +43,7 @@ def test_auto_provision_restore_and_multitenant_isolation(app_module, monkeypatc
 
 
 def test_existing_email_is_not_auto_linked_and_disabled_user_stays_disabled(app_module, monkeypatch, tmp_path):
-    monkeypatch.setattr(app_module, "auth_mode", "app_service")
+    monkeypatch.setattr(app_module.app.state, "auth_mode", "app_service")
     with TestClient(app_module.app) as client:
         conflict = principal(object_id="cccccccc-cccc-4ccc-8ccc-cccccccccccc", email="teacher@example.test")
         response = client.get("/api/auth/me", headers=conflict)
@@ -62,7 +62,7 @@ def test_existing_email_is_not_auto_linked_and_disabled_user_stays_disabled(app_
 def test_missing_email_invalid_claims_and_forged_headers_in_entra_mode(app_module, monkeypatch):
     with TestClient(app_module.app) as client:
         assert client.get("/api/auth/me", headers=principal()).json()["authenticated"] is False
-        monkeypatch.setattr(app_module, "auth_mode", "app_service")
+        monkeypatch.setattr(app_module.app.state, "auth_mode", "app_service")
         assert client.get("/api/auth/me", headers={"X-MS-CLIENT-PRINCIPAL": "invalid"}).status_code == 401
         assert client.get("/api/auth/me", headers=principal(provider="google")).status_code == 401
         assert client.get("/api/auth/me", headers=principal(email=None)).status_code == 403
@@ -72,7 +72,7 @@ def test_missing_email_invalid_claims_and_forged_headers_in_entra_mode(app_modul
 
 
 def test_concurrent_first_requests_create_one_account(app_module, monkeypatch, tmp_path):
-    monkeypatch.setattr(app_module, "auth_mode", "app_service")
+    monkeypatch.setattr(app_module.app.state, "auth_mode", "app_service")
     from backend.app.users import provision_app_service_user
     identity = {"tenant_id": TENANT, "object_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "email": "new@example.test", "name": "New User"}
     with ThreadPoolExecutor(max_workers=4) as executor:
@@ -83,7 +83,7 @@ def test_concurrent_first_requests_create_one_account(app_module, monkeypatch, t
 
 
 def test_cli_manual_link_preserves_history(app_module, monkeypatch):
-    monkeypatch.setattr(app_module, "auth_mode", "app_service")
+    monkeypatch.setattr(app_module.app.state, "auth_mode", "app_service")
     app_module.save_exchange("demo-teacher", "old question", "Staff", False, [])
     result = subprocess.run(
         [sys.executable, "-m", "backend.app.manage_users", "link-app-service",
@@ -143,3 +143,23 @@ def test_app_service_mode_requires_platform_authentication(monkeypatch):
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
     assert result.returncode != 0
     assert "App Service authentication must be enabled" in result.stderr
+
+
+def test_app_service_user_can_load_tree_and_submit_feedback(app_module, monkeypatch, tmp_path):
+    from backend.app import admin
+
+    monkeypatch.setattr(app_module.app.state, "auth_mode", "app_service")
+    monkeypatch.setattr(app_module, "load_resources", lambda: [])
+    monkeypatch.setattr(admin, "DB_PATH", tmp_path / "feedback.db")
+    app_module.load_information_tree_data.cache_clear()
+    headers = principal(object_id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+    try:
+        with TestClient(app_module.app) as client:
+            assert client.get("/api/information-tree", headers=headers).status_code == 200
+            response = client.post(
+                "/api/feedback", headers=headers,
+                json={"resource_id": "SEARCH-NO-MATCH", "rating": 5, "query": "example"},
+            )
+            assert response.status_code == 201
+    finally:
+        app_module.load_information_tree_data.cache_clear()
