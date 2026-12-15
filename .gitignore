@@ -2,6 +2,7 @@
 .venv/
 venv/
 env/
+.venv-test/
 
 # Python cache files
 __pycache__/
@@ -25,7 +26,23 @@ Thumbs.db
 # MPS data (large crawled content stays local; the school list is needed by the app)
 data/*
 !data/schools.csv
+dataset_inspection_output/
+resource_candidate_discovery_output/
 # Feedback records (never commit staff comments)
 runtime/
 *.sqlite3
 *.db
+
+# Testing and coverage artifacts
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# SQLite temporary files
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db-wal
+*.db-shm
+*.db-journal

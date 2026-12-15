@@ -6,7 +6,7 @@ This add-on provides staff resource feedback (1–5 stars and optional comment),
 
 ## Source of truth
 
-`mps_resources.json` is the resource dataset used by search. `resource_catalog.json` holds the direct destinations used by the Information Tree sidebar. Feedback is validated against **both** files and joined to resources by `resource_id`.
+`tree/information_catalog.jsonl` is the active resource catalog. `mps_data.py` provides the shared cached loader for search, runtime Information Tree browsing, feedback validation, and the administrator resource directory. Preliminary title-based privacy exclusions are applied by the loader. The generated `tree/information_tree.json` is retained for structural validation and maintenance. Feedback is associated with resources by `resource_id`; historical feedback may reference retired IDs.
 
 Staff can rate the tool in every way they interact with it:
 
@@ -16,7 +16,9 @@ Staff can rate the tool in every way they interact with it:
 | Search returns no match | Star form on the "no match" reply (`resource_id = SEARCH-NO-MATCH`, question saved); shown on the dashboard under **Unanswered questions** |
 | Clicking any Information Tree link | Star form appears in the chat (`access_method = tree`) |
 
-Every sidebar link in `frontend/index.html` has a `data-resource-id`. When adding a link, add a matching entry to `resource_catalog.json` (or reuse an ID from `mps_resources.json`) and run `python -m pytest test_feedback.py`; the test fails if any sidebar link cannot be rated.
+Sidebar links are generated dynamically from the filtered catalog. The feedback tests verify catalog membership for tree resources and submit representative ratings. Run `python -m pytest tests/test_feedback.py tests/test_information_tree_api.py -q` after catalog changes.
+
+The dashboard separates resource ratings, topic ratings, unanswered questions, recent feedback, the resource directory, system health, and the maintenance guide into tabs. The directory supports text, school, and category filtering and displays 50 resources per page. It shows original catalog classifications, which may differ from the runtime District Policies grouping.
 
 ## Start locally
 
@@ -34,20 +36,20 @@ On Windows PowerShell use `Copy-Item .env.example .env`. `.env` is ignored by Gi
 - Admin interface: `http://localhost:8000/api/admin`
 - Basic health: `http://localhost:8000/api/health`
 - Feedback API: `POST /api/feedback` with `resource_id`, `rating`, `comment`, `access_method`, optional `query`.
-- Tests: `python -m pip install pytest httpx` then `python -m pytest test_feedback.py -q`
+- Tests: `python -m pip install pytest httpx` then `python -m pytest tests/test_feedback.py -q`
 
 ## Azure App Service (deploy from GitHub)
 
-The team workflow `.github/workflows/azure-webapps-python.yml` deploys automatically when changes are merged into `main`; feature branches are not deployed. Besides the admin settings below, set `SESSION_SECRET` (used by the staff login) to a long random value in Application settings.
+The repository contains Azure deployment workflows. Confirm the active workflow, deployment target, and triggers before deploying; deployment has not yet been verified for this release. Besides the admin settings below, set `SESSION_SECRET` (used by the staff login) to a long random value in Application settings.
 
 1. In the App Service, open **Configuration > Application settings** and add `MPS_ADMIN_USERNAME` and `MPS_ADMIN_PASSWORD`. Without them the dashboard returns HTTP 503 with a message saying they are missing.
 2. Startup command: `python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000`.
-3. Feedback is stored at `/home/data/feedback.sqlite3` on App Service, which survives GitHub redeployments (the app folder is replaced on each deploy). Override with `MPS_FEEDBACK_DB` if needed.
+3. Feedback is stored at `/home/data/feedback.sqlite3` on App Service, which is intended to persist across redeployments; verify persistence in the target environment. Override with `MPS_FEEDBACK_DB` if needed.
 4. After deploying, open `/api/admin`, check the **System health** tab shows every row as OK, submit one rating from the staff page, and confirm it appears on the dashboard.
 
 ## Security and privacy
 
-The prototype uses HTTP Basic authentication, configured through server environment variables. Missing credentials fail closed. This is suitable only for local testing or HTTPS-protected controlled environments; **replace with MPS-approved SSO/role-based access before district deployment**. Basic credentials must never be sent over plaintext HTTP on a network. Administrator JSON endpoints require the same authorization as the dashboard. Staff feedback is anonymous; avoid collecting names, email addresses, passwords, or sensitive personal information in comments. Add an approved retention policy, rate limiting, audit monitoring, and privacy review before launch. The API currently has permissive CORS inherited from the original project; restrict it to approved origins in deployment.
+The prototype uses mock staff authentication and requires an administrator session plus HTTP Basic credentials for administrator access. Basic credentials are configured through server environment variables. Missing credentials fail closed. This is suitable only for local testing or HTTPS-protected controlled environments; **replace with MPS-approved SSO/role-based access before district deployment**. Basic credentials must never be sent over plaintext HTTP on a network. Administrator JSON endpoints require the same authorization as the dashboard. Feedback should not be treated as guaranteed anonymous; avoid collecting names, email addresses, passwords, or sensitive personal information in comments. Add an approved retention policy, rate limiting, audit monitoring, and privacy review before launch. Review CORS and restrict it to approved origins in deployment. Title-based exclusions and query safety checks do not guarantee that sensitive resources are absent. Review resource permissions and catalog contents before production access.
 
 ## Storage and recovery
 
@@ -55,10 +57,11 @@ Feedback is stored by default in `runtime/feedback.sqlite3` and excluded from Gi
 
 ## Operations
 
-- To update resources, edit `mps_resources.json`, preserve stable `resource_id` values, validate JSON, run existing search tests, and redeploy.
-- To troubleshoot ratings, check that the resource ID exists in `mps_resources.json` or `resource_catalog.json`, the backend can write to SQLite, and `POST /api/feedback` returns HTTP 201.
-- To troubleshoot the dashboard, verify admin environment variables and `GET /api/admin/health`. Missing variables return HTTP 503 with an explanation; wrong credentials return HTTP 401.
+- To update resources, obtain the approved source manifest, update construction rules in `construct-tree.py` as needed, and regenerate the files in `tree/`. Review exclusions, classifications, and resource permissions; preserve stable IDs where possible. Restart the backend to refresh cached data and indexes, run functional and regression tests, and redeploy only after review.
+- To troubleshoot ratings, check that the resource ID exists in the active filtered catalog, the backend can write to SQLite, and `POST /api/feedback` returns HTTP 201.
+- To troubleshoot the dashboard, verify admin environment variables and `GET /api/admin/health`. Missing variables return HTTP 503 with an explanation; wrong credentials return HTTP 401; missing administrator role may return HTTP 403.
 - The health page tests file presence and feedback database connectivity, not search ranking, external link status, or MPS SSO availability.
+- Some dashboard statistics are based on recent feedback rather than all historical records.
 - Review feedback regularly; this implementation does not automatically generate tickets or notify administrators.
 
 ## Acceptance checklist
@@ -71,4 +74,6 @@ Feedback is stored by default in `runtime/feedback.sqlite3` and excluded from Gi
 - [x] Health checks report missing resource files and database errors.
 - [ ] Backups and recovery are tested in the target hosting environment.
 - [ ] MPS confirms hosting, authentication, privacy, and retention policies.
-- [x] Every Information Tree link is integrated with the feedback form.
+- [x] Information Tree links are integrated with the feedback form.
+- [ ] Verify resource permissions and complete privacy review.
+- [ ] Verify deployment and database persistence in the target environment.
