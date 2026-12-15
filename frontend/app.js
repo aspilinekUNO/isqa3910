@@ -16,7 +16,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loginScreen = document.getElementById('login-screen');
   const application = document.getElementById('application');
   const loginButton = document.getElementById('login-button');
-  const demoUserSelect = document.getElementById('demo-user');
+  const currentUser = document.getElementById('current-user');
+  const profileDetails = document.getElementById('profile-details');
   const sendButton = questionForm?.querySelector('button[type="submit"]');
   let authVersion = 0;
   let currentUserId = null;
@@ -497,6 +498,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   const showApplication = async (user) => {
     const version = ++authVersion;
     currentUserId = user.user_id;
+    currentUser.textContent = user.display_name;
+    profileDetails.replaceChildren();
+    [
+      ['Email', user.email],
+      ['Role', user.role],
+      ['School', user.school],
+    ].forEach(([label, value]) => {
+      if (value) {
+        const row = document.createElement('div');
+        row.textContent = `${label}: ${value}`;
+        profileDetails.appendChild(row);
+      }
+    });
     loginScreen.hidden = true;
     application.hidden = false;
     chatWindow.replaceChildren();
@@ -533,7 +547,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     loginButton.disabled = true;
     try {
       const response = await fetch('/api/auth/me');
-
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(typeof error.detail === 'string' ? error.detail : 'Unable to load your profile.');
+      }
       const data = await response.json();
 
       if (data.authenticated) {
@@ -545,40 +562,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) {
       console.error('Authentication check failed:', error);
       showLogin();
+      document.getElementById('login-error').textContent = error.message || 'Unable to load your profile.';
     } finally {
       loginButton.disabled = false;
     }
   };
 
-  const login = async () => {
-    const userIdentifier = demoUserSelect.value;
+  const login = () => {
     loginButton.disabled = true;
-
-    try {
-      const response = await fetch('/api/auth/mock-login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          user_identifier: userIdentifier
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('Login failed');
-      }
-
-      const data = await response.json();
-
-      await showApplication(data.user);
-
-    } catch (error) {
-      console.error(error);
-      alert('Unable to sign in.');
-    } finally {
-      loginButton.disabled = false;
-    }
+    window.location.assign('/api/auth/login');
   };
 
   loginButton.addEventListener('click', login);
@@ -595,8 +587,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         method: 'POST'
       });
       if (!response.ok) throw new Error(`Logout failed: ${response.status}`);
+      const data = await response.json();
       currentUserId = null;
       chatWindow.replaceChildren();
+      if (data.logout_url) {
+        window.location.assign(data.logout_url);
+        return;
+      }
       showLogin();
 
     } catch (error) {

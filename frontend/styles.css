@@ -631,6 +631,32 @@ a {
     padding: 12px;
 }
 
+.user-controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+#profile {
+    position: relative;
+}
+
+#profile summary {
+    cursor: pointer;
+}
+
+#profile-details {
+    position: absolute;
+    right: 0;
+    z-index: 5;
+    min-width: 240px;
+    padding: 12px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    line-height: 1.8;
+}
+
 .development-notice {
     margin: 20px 0;
     padding: 10px;

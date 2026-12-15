@@ -83,6 +83,67 @@ Install project dependencies:
 python -m pip install -r requirements.txt
 ```
 
+### App Service Microsoft sign-in
+
+When Azure App Service Authentication (Easy Auth) is enabled, the application
+uses its Microsoft identity and creates a database user on their first visit.
+The stable tenant ID and user object ID identify the user; new users receive the
+`user` role. Name and email are stored when provided, but no email is required.
+Existing profiles and roles are not overwritten on later visits. There is no
+registration UI.
+
+Configure App Service Authentication with Microsoft Entra and decide who it
+allows to sign in: **any Microsoft identity allowed by that configuration can
+create a standard-user profile**. Keep HTTPS enabled, and enable the App Service
+token store/claims mapping so the injected principal contains both `tid` and
+`oid`. In the application's environment configure Azure SQL as in `.env.example`.
+App Service mode is selected automatically when `WEBSITE_AUTH_ENABLED=true`;
+`AUTH_MODE=app_service` can also be set explicitly. Never set the platform
+`WEBSITE_AUTH_*` or `WEBSITE_SITE_NAME` variables yourself or run App Service
+mode behind an untrusted proxy: the app trusts identity headers only because
+Easy Auth strips external copies. Do not expose the app process directly.
+
+For an existing Azure SQL database, apply this migration once before deploying
+the new app (it can be rerun):
+
+```bash
+sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i "./migrate_app_service_users.sql" -b
+```
+
+The database principal needs SELECT, INSERT and UPDATE on `Users` and SELECT
+and INSERT on `UserIdentities`. Run the migration using a schema-owner account.
+For an existing local SQLite database, back it up and run
+`python -m backend.app.manage_users migrate-local`. New databases created from
+`azure_schema.sql` or by local SQLite initialization already contain the schema.
+
+If an email matches an existing profile, sign-in stops for administrator review;
+email alone never links histories. After independently verifying the user's
+tenant ID and user object ID, link the existing profile explicitly:
+
+```bash
+python -m backend.app.manage_users link-app-service --identifier EXISTING_ID --tenant-id ENTRA_TENANT_ID --object-id ENTRA_USER_OBJECT_ID
+```
+
+This preserves the existing identifier and chat history. Profiles linked by
+the earlier application-managed Entra flow also need this explicit tenant link.
+Inactive accounts remain blocked. App Service handles sign-out; the Microsoft
+browser session may remain signed in.
+
+### Local application-managed Entra sign-in
+
+When App Service Authentication is not enabled, the previous single-tenant
+application-managed flow remains available. Set `ENTRA_TENANT_ID`,
+`ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_REDIRECT_URI`, and a random
+`SESSION_SECRET` (at least 32 characters); these must be set as environment
+variables, not merely placed in `.env`. Register the exact web callback URL,
+such as `http://localhost:8000/api/auth/callback`, in Entra. Set
+`SESSION_HTTPS_ONLY=false` only for local HTTP.
+
+This mode uses administrator-provisioned profiles: use
+`python -m backend.app.manage_users add --help` or `link --help`. Its signed
+client-side sessions cannot be individually revoked after theft; deactivate the
+user or rotate `SESSION_SECRET` to invalidate access.
+
 Run the FastAPI app:
 
 ```bash
@@ -122,11 +183,6 @@ sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i ".
 New databases created with `azure_schema.sql` already include the table. The
 application's database principal needs SELECT and INSERT access to `ChatHistory`.
 Existing browser-only conversations cannot be recovered.
-
-**The current mock login is for development only:** anyone can select any demo
-account, so it does not protect chat histories. Replace it with real
-authentication, use a unique stable user ID, and configure a secure session secret
-before storing real users' data.
 
 The backend health endpoint is available at:
 

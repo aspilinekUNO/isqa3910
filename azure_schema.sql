@@ -2,13 +2,23 @@
 -- Azure SQL Database Schema: Information Tree + Users
 -- =====================================================
 
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET QUOTED_IDENTIFIER ON;
+SET NUMERIC_ROUNDABORT OFF;
+GO
+
 -- ========== USERS TABLES ==========
 
 CREATE TABLE [dbo].[Users] (
     [UserID] BIGINT PRIMARY KEY IDENTITY(1,1),
     [UserIdentifier] NVARCHAR(255) NOT NULL UNIQUE,
+    [EntraObjectID] NVARCHAR(36) NULL,
     [DisplayName] NVARCHAR(255) NOT NULL,
-    [Email] NVARCHAR(255) NOT NULL UNIQUE,
+    [Email] NVARCHAR(255) NULL,
     [Role] NVARCHAR(50) NOT NULL DEFAULT 'user', -- 'admin', 'staff', 'user'
     [School] NVARCHAR(255),
     [IsActive] BIT DEFAULT 1,
@@ -18,6 +28,20 @@ CREATE TABLE [dbo].[Users] (
     INDEX idx_user_identifier NONCLUSTERED ([UserIdentifier]),
     INDEX idx_email NONCLUSTERED ([Email]),
     INDEX idx_role NONCLUSTERED ([Role])
+);
+
+CREATE UNIQUE INDEX [ux_users_entra_object_id]
+    ON [dbo].[Users] ([EntraObjectID]) WHERE [EntraObjectID] IS NOT NULL;
+
+CREATE UNIQUE INDEX [ux_users_email]
+    ON [dbo].[Users] ([Email]) WHERE [Email] IS NOT NULL;
+
+CREATE TABLE [dbo].[UserIdentities] (
+    [TenantID] NVARCHAR(36) NOT NULL,
+    [ObjectID] NVARCHAR(36) NOT NULL,
+    [UserIdentifier] NVARCHAR(255) NOT NULL UNIQUE,
+    PRIMARY KEY ([TenantID], [ObjectID]),
+    FOREIGN KEY ([UserIdentifier]) REFERENCES [dbo].[Users]([UserIdentifier])
 );
 
 CREATE TABLE [dbo].[UserSessions] (
@@ -311,6 +335,7 @@ GRANT EXECUTE ON [dbo].[sp_SearchTopics] TO db_search_reader;
 -- Create a database role for user management
 CREATE ROLE db_user_manager;
 GRANT SELECT, INSERT, UPDATE ON [dbo].[Users] TO db_user_manager;
+GRANT SELECT, INSERT ON [dbo].[UserIdentities] TO db_user_manager;
 GRANT SELECT, INSERT, UPDATE ON [dbo].[UserSessions] TO db_user_manager;
 GRANT SELECT, INSERT ON [dbo].[UserSearchHistory] TO db_user_manager;
 GRANT SELECT, INSERT, UPDATE ON [dbo].[UserPreferences] TO db_user_manager;

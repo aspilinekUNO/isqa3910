@@ -9,3 +9,5 @@ pyodbc
 sqlalchemy
 python-dotenv
 alembic
+msal>=1.31,<2
+PyJWT[crypto]>=2.8,<3

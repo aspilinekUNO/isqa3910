@@ -7,7 +7,6 @@
     <link rel="stylesheet" href="/static/styles.css?v=4" />
   </head>
   <body>
-    <!-- Development login screen -->
     <div id="login-screen" class="login-screen">
       <div class="login-card">
         <img
@@ -19,22 +18,10 @@
         <h1>Information Assistant</h1>
 
         <p>Sign in to access MPS staff resources.</p>
-
-        <div class="development-notice">
-          Development Authentication
-        </div>
-
-        <label for="demo-user">Test account</label>
-
-        <select id="demo-user">
-          <option value="teacher">Demo Teacher</option>
-          <option value="secretary">Demo Secretary</option>
-          <option value="administrator">Demo Administrator</option>
-          <option value="district_staff">Demo District Staff</option>
-        </select>
+        <p id="login-error" role="alert"></p>
 
         <button id="login-button" type="button">
-          Sign In
+          Sign in with Microsoft
         </button>
       </div>
     </div>
@@ -51,7 +38,10 @@
           </div>
 
           <div class="user-controls">
-            <span id="current-user"></span>
+            <details id="profile">
+              <summary id="current-user"></summary>
+              <div id="profile-details"></div>
+            </details>
 
             <button
               type="button"
