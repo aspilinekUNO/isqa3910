@@ -327,6 +327,33 @@
         #directory td:nth-child(5) {
             min-width: 140px;
         }
+
+        /* Feedback table filters and sorting */
+
+        .reset-table-filters {
+            min-height: 40px;
+        }
+
+        .sort-header {
+            border: none;
+            background: transparent;
+            padding: 0;
+            color: inherit;
+            font: inherit;
+            font-weight: 600;
+            text-align: left;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .sort-header:hover {
+            background: transparent;
+            color: #8A1E41;
+        }
+
+        th[aria-sort] {
+            background: #ead5de;
+        }
     </style>
 </head>
 
@@ -372,8 +399,8 @@
             <h2>Resource ratings</h2>
             <div class="stats" id="stats"></div>
             <p class="muted">
-                Lowest-rated first. Includes ratings from search
-                results and Information Tree links.
+                Includes ratings from search results and Information
+                Tree links. Select a column header to change the sort order.
             </p>
 
             <div class="scroll">
@@ -567,7 +594,7 @@
             <p>Full instructions: <code>docs/MPS_ADMIN_HANDOFF.md</code> in the repository.</p>
         </section>
     </main>
-    <script src="/static/admin.js?v=4"></script>
+    <script src="/static/admin.js?v=5"></script>
 </body>
 
 </html>
