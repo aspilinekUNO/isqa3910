@@ -1,7 +1,9 @@
+from __future__ import annotations
+
 import os
 import struct
 import sqlite3
-from typing import Union
+from typing import Generator, Union
 from contextlib import contextmanager
 
 # Try to import pyodbc for Azure SQL support
@@ -35,7 +37,7 @@ def get_db_mode() -> str:
 
 
 @contextmanager
-def get_connection() -> Union[sqlite3.Connection, pyodbc.Connection]:
+def get_connection() -> Generator[Union[sqlite3.Connection, pyodbc.Connection], None, None]:
     """
     Get a database connection (local SQLite or Azure SQL).
     

@@ -55,6 +55,17 @@ CREATE TABLE [dbo].[UserPreferences] (
     FOREIGN KEY ([UserID]) REFERENCES [dbo].[Users]([UserID])
 );
 
+CREATE TABLE [dbo].[ChatHistory] (
+    [ChatID] BIGINT IDENTITY(1,1) PRIMARY KEY,
+    [UserIdentifier] NVARCHAR(255) COLLATE Latin1_General_100_BIN2 NOT NULL,
+    [Question] NVARCHAR(MAX) NOT NULL,
+    [Topic] NVARCHAR(MAX) NULL,
+    [Blocked] BIT NOT NULL,
+    [Results] NVARCHAR(MAX) NOT NULL,
+    [CreatedAt] NVARCHAR(35) NOT NULL,
+    INDEX idx_chat_history_user NONCLUSTERED ([UserIdentifier], [ChatID])
+);
+
 -- ========== INFORMATION TREE TABLES ==========
 
 CREATE TABLE [dbo].[Categories] (
@@ -303,4 +314,5 @@ GRANT SELECT, INSERT, UPDATE ON [dbo].[Users] TO db_user_manager;
 GRANT SELECT, INSERT, UPDATE ON [dbo].[UserSessions] TO db_user_manager;
 GRANT SELECT, INSERT ON [dbo].[UserSearchHistory] TO db_user_manager;
 GRANT SELECT, INSERT, UPDATE ON [dbo].[UserPreferences] TO db_user_manager;
+GRANT SELECT, INSERT ON [dbo].[ChatHistory] TO db_user_manager;
 GRANT EXECUTE ON [dbo].[sp_LogSearch] TO db_user_manager;

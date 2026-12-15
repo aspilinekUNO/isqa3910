@@ -9,7 +9,8 @@ from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel
 from search import search_resources, check_query_safety
-from backend.app.admin import router as admin_router
+from backend.app.admin import PRIVACY_PLACEHOLDER, router as admin_router
+from backend.app.chat_history import get_history, save_exchange
 
 from starlette.middleware.sessions import SessionMiddleware
 from .auth.mock_provider import MockAuthProvider
@@ -30,6 +31,16 @@ class SearchRequest(BaseModel):
     topic: str | None = None
 
 
+def require_session_user(request: Request):
+    user = request.session.get("user")
+    if user is None:
+        raise HTTPException(status_code=401, detail="Authentication required.")
+    expected_user = request.headers.get("X-Expected-User")
+    if expected_user and expected_user != user["user_id"]:
+        raise HTTPException(status_code=409, detail="Your session changed. Reload the page.")
+    return user
+
+
 @app.middleware("http")
 async def always_revalidate_frontend(request, call_next):
     """Make browsers check for updated HTML/JS/CSS on every load so staff and
@@ -38,6 +49,8 @@ async def always_revalidate_frontend(request, call_next):
     path = request.url.path
     if path == "/" or path == "/api/admin" or path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
+    elif path == "/api/search" or path.startswith("/api/auth/") or path == "/api/chat/history":
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 app.include_router(admin_router)
@@ -96,40 +109,42 @@ def search_mps(
     search_request: SearchRequest,
     request: Request
 ):
-    # Require the user to be logged in
-    user = request.session.get("user")
-
-    if user is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required."
-        )
+    user = require_session_user(request)
 
     # Check the query for student privacy/safety concerns
     allowed, reason = check_query_safety(
         search_request.query
     )
 
-    if not allowed:
-        return {
-            "query": search_request.query,
-            "blocked": True,
-            "reason": reason,
-            "results": []
-        }
+    results = []
+    if allowed:
+        results = search_resources(
+            search_request.query,
+            number_of_results=3,
+            topic=search_request.topic,
+        )
 
-    # Search for relevant MPS resources
-    results = search_resources(
-        search_request.query,
-        number_of_results=3,
-        topic=search_request.topic,
+    created_at = save_exchange(
+        user["user_id"],
+        search_request.query if allowed else PRIVACY_PLACEHOLDER,
+        search_request.topic,
+        not allowed,
+        results,
     )
 
     return {
         "query": search_request.query,
-        "blocked": False,
-        "results": results
+        "blocked": not allowed,
+        "reason": reason,
+        "results": results,
+        "created_at": created_at,
     }
+
+
+@app.get("/api/chat/history")
+def chat_history(request: Request):
+    user = require_session_user(request)
+    return {"exchanges": get_history(user["user_id"])}
 
 @app.get("/api/health")
 def health_check() -> dict[str, str]:

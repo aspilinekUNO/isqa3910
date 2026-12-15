@@ -101,6 +101,33 @@ FastAPI API documentation is available at:
 http://localhost:8000/docs
 ```
 
+### Chat history
+
+Search questions and their result snapshots are saved per authenticated user and
+restored after signing in. Queries blocked by the existing student-privacy check
+are stored as `[withheld for privacy]` instead of the original text. That check
+is limited and does not guarantee that other questions contain no sensitive data.
+Searches that fail before they are saved cannot be restored.
+
+SQLite is used by default at `runtime/app.db`; set `MPS_LOCAL_DB` to change the
+path. Ensure the database is on persistent storage in a deployed environment.
+For Azure SQL, configure the database variables in `.env.example` in the
+application environment. For an existing Azure database, apply the non-destructive
+migration once (or again safely):
+
+```bash
+sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i "./migrate_chat_history.sql" -b
+```
+
+New databases created with `azure_schema.sql` already include the table. The
+application's database principal needs SELECT and INSERT access to `ChatHistory`.
+Existing browser-only conversations cannot be recovered.
+
+**The current mock login is for development only:** anyone can select any demo
+account, so it does not protect chat histories. Replace it with real
+authentication, use a unique stable user ID, and configure a secure session secret
+before storing real users' data.
+
 The backend health endpoint is available at:
 
 ```text

@@ -17,11 +17,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   const application = document.getElementById('application');
   const loginButton = document.getElementById('login-button');
   const demoUserSelect = document.getElementById('demo-user');
+  const sendButton = questionForm?.querySelector('button[type="submit"]');
+  let authVersion = 0;
+  let currentUserId = null;
+
+  const setComposerEnabled = (enabled) => {
+    if (questionInput) questionInput.disabled = !enabled;
+    if (sendButton) sendButton.disabled = !enabled;
+  };
+  setComposerEnabled(false);
 
   const getSchoolItems = () => document.querySelectorAll('.school-dropdown .menu-item');
 
-  const createTimeStamp = () => {
-    const now = new Date();
+  const createTimeStamp = (timestamp) => {
+    const now = timestamp ? new Date(timestamp) : new Date();
     return now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   };
 
@@ -130,7 +139,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
   };
 
-  const renderMessage = (role, content, table) => {
+  const renderMessage = (role, content, table, timestamp) => {
     if (!chatWindow) {
       return;
     }
@@ -187,7 +196,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const time = document.createElement('div');
     time.className = 'timestamp';
-    time.textContent = createTimeStamp();
+    time.textContent = createTimeStamp(timestamp);
 
     if (role === 'user') {
       messageRow.appendChild(bubble);
@@ -305,8 +314,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     return form;
   };
 
-  const renderNoMatch = (question, topic) => {
-    renderMessage('assistant', 'I could not find a matching MPS resource.', null);
+  const renderNoMatch = (question, topic, timestamp) => {
+    renderMessage('assistant', 'I could not find a matching MPS resource.', null, timestamp);
     const lastBubble = chatWindow?.lastElementChild?.querySelector('.assistant-card');
     if (lastBubble) {
       lastBubble.appendChild(createFeedbackForm({
@@ -320,7 +329,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
-  const renderResourceResults = (results, query = '', topic = topicValue()) => {
+  const renderResourceResults = (results, query = '', topic = topicValue(), timestamp) => {
     if (!chatWindow) {
       return;
     }
@@ -411,7 +420,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const time = document.createElement('div');
     time.className = 'timestamp';
-    time.textContent = createTimeStamp();
+    time.textContent = createTimeStamp(timestamp);
 
     contentWrap.appendChild(time);
     messageRow.appendChild(contentWrap);
@@ -420,14 +429,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     chatWindow.scrollTop = chatWindow.scrollHeight;
   };
 
-  const addAssistantReply = async (question) => {
+  const renderExchangeReply = (data, question, topic) => {
+    if (data.blocked) {
+      renderMessage('assistant', 'I cannot provide student images or private student information.', null, data.created_at);
+    } else if (!data.results || data.results.length === 0) {
+      renderNoMatch(question, topic, data.created_at);
+    } else {
+      renderResourceResults(data.results, question, topic, data.created_at);
+    }
+  };
+
+  const addAssistantReply = async (question, version, userId) => {
     // Remember the topic at the moment of the search, even if it is changed later.
     const searchTopic = topicValue();
     try {
       const response = await fetch('/api/search', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'X-Expected-User': userId
         },
         body: JSON.stringify({
           query: question,
@@ -435,36 +455,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         })
       });
 
-      if (!response.ok) {
-        throw new Error('Search request failed');
-      }
+      if (!response.ok) throw new Error(`Search request failed: ${response.status}`);
 
       const data = await response.json();
-
-      if (data.blocked) {
-        renderMessage(
-          'assistant',
-          'I cannot provide student images or private student information.',
-          null
-        );
-        return;
-      }
-
-      if (!data.results || data.results.length === 0) {
-        renderNoMatch(question, searchTopic);
-        return;
-      }
-
-      renderResourceResults(data.results, question, searchTopic);
+      if (version !== authVersion) return;
+      renderExchangeReply(data, question, searchTopic);
 
     } catch (error) {
       console.error(error);
-
-      renderMessage(
-        'assistant',
-        'I was unable to search MPS resources.',
-        null
-      );
+      if (version === authVersion) {
+        renderMessage('assistant', 'The search failed or your session changed. Reload to check your history before retrying.', null);
+      }
+    } finally {
+      if (version === authVersion) setComposerEnabled(true);
     }
   };
 
@@ -491,11 +494,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     getSchoolItems().forEach((item) => item.classList.toggle('active', item.dataset.school === selectedSchool));
   };
 
-  const showApplication = (user) => {
+  const showApplication = async (user) => {
+    const version = ++authVersion;
+    currentUserId = user.user_id;
     loginScreen.hidden = true;
     application.hidden = false;
+    chatWindow.replaceChildren();
+    setComposerEnabled(false);
 
-    console.log('Authenticated user:', user);
+    try {
+      const response = await fetch('/api/chat/history', {
+        headers: { 'X-Expected-User': user.user_id },
+      });
+      if (!response.ok) throw new Error(`History request failed: ${response.status}`);
+      const data = await response.json();
+      if (version !== authVersion) return;
+      data.exchanges.forEach((exchange) => {
+        renderMessage('user', exchange.query, null, exchange.created_at);
+        renderExchangeReply(exchange, exchange.query, exchange.topic);
+      });
+      seedWelcomeMessage();
+      setComposerEnabled(true);
+    } catch (error) {
+      console.error('Unable to load chat history:', error);
+      if (version === authVersion) {
+        renderMessage('assistant', 'Unable to load chat history. Reload the page to try again.', null);
+      }
+    }
   };
 
 
@@ -505,13 +530,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   const checkAuthentication = async () => {
+    loginButton.disabled = true;
     try {
       const response = await fetch('/api/auth/me');
 
       const data = await response.json();
 
       if (data.authenticated) {
-        showApplication(data.user);
+        await showApplication(data.user);
       } else {
         showLogin();
       }
@@ -519,11 +545,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (error) {
       console.error('Authentication check failed:', error);
       showLogin();
+    } finally {
+      loginButton.disabled = false;
     }
   };
 
   const login = async () => {
     const userIdentifier = demoUserSelect.value;
+    loginButton.disabled = true;
 
     try {
       const response = await fetch('/api/auth/mock-login', {
@@ -542,11 +571,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const data = await response.json();
 
-      showApplication(data.user);
+      await showApplication(data.user);
 
     } catch (error) {
       console.error(error);
       alert('Unable to sign in.');
+    } finally {
+      loginButton.disabled = false;
     }
   };
 
@@ -557,15 +588,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   const logoutButton = document.getElementById('logout-button');
 
   const logout = async () => {
+    ++authVersion;
+    setComposerEnabled(false);
     try {
-      await fetch('/api/auth/logout', {
+      const response = await fetch('/api/auth/logout', {
         method: 'POST'
       });
-
+      if (!response.ok) throw new Error(`Logout failed: ${response.status}`);
+      currentUserId = null;
+      chatWindow.replaceChildren();
       showLogin();
 
     } catch (error) {
       console.error('Logout failed:', error);
+      alert('Unable to sign out. Reload the page and try again.');
     }
   };
 
@@ -623,7 +659,8 @@ logoutButton.addEventListener('click', logout);
       questionInput.value = '';
       questionInput.placeholder = 'Ask a question...';
 
-      addAssistantReply(value);
+      setComposerEnabled(false);
+      addAssistantReply(value, authVersion, currentUserId);
     });
   }
 
@@ -663,5 +700,4 @@ logoutButton.addEventListener('click', logout);
     });
   });
 
-  seedWelcomeMessage();
 });

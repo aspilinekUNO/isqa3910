@@ -1,0 +1,91 @@
+"""Focused chat history tests; run with python -m pytest test_chat_history.py -q."""
+import importlib
+import sys
+import types
+from unittest.mock import patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def app_module(monkeypatch, tmp_path):
+    monkeypatch.setenv("MPS_LOCAL_DB", str(tmp_path / "chat.db"))
+    monkeypatch.delenv("USE_AZURE_SQL", raising=False)
+    monkeypatch.delenv("AZURE_SQL_SERVER", raising=False)
+    search = types.ModuleType("search")
+    search.check_query_safety = lambda query: (
+        (False, "student_images") if "private" in query else (True, None)
+    )
+    search.search_resources = lambda *args, **kwargs: [
+        {"resource_id": "HR-001", "resource_name": "Benefits", "source_url": "https://example.test"}
+    ]
+    with patch.dict(sys.modules, {"search": search}):
+        sys.modules.pop("backend.app.main", None)
+        main = importlib.import_module("backend.app.main")
+    yield main
+    sys.modules.pop("backend.app.main", None)
+
+
+def login(client, user):
+    response = client.post("/api/auth/mock-login", json={"user_identifier": user})
+    assert response.status_code == 200
+
+
+def test_history_survives_login_and_is_isolated(app_module):
+    with TestClient(app_module.app) as teacher, TestClient(app_module.app) as secretary:
+        assert teacher.get("/api/chat/history").status_code == 401
+        assert teacher.post("/api/search", json={"query": "benefits"}).status_code == 401
+        login(teacher, "teacher")
+        login(secretary, "secretary")
+        response = teacher.post("/api/search", json={"query": "benefits", "topic": "Staff"})
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert secretary.get("/api/chat/history").json()["exchanges"] == []
+        assert teacher.post("/api/auth/logout").status_code == 200
+        assert teacher.get("/api/chat/history").status_code == 401
+
+    with TestClient(app_module.app) as returning_user:
+        login(returning_user, "teacher")
+        response = returning_user.get("/api/chat/history")
+        assert response.headers["cache-control"] == "no-store"
+        exchange = response.json()["exchanges"][0]
+        assert exchange["query"] == "benefits"
+        assert exchange["topic"] == "Staff"
+        assert exchange["results"][0]["resource_id"] == "HR-001"
+        assert exchange["created_at"]
+
+
+def test_blocked_question_text_is_not_stored(app_module, tmp_path):
+    with TestClient(app_module.app) as client:
+        login(client, "teacher")
+        response = client.post("/api/search", json={"query": "private student pictures"})
+        assert response.json()["blocked"] is True
+        exchange = client.get("/api/chat/history").json()["exchanges"][0]
+        assert exchange["query"] == "[withheld for privacy]"
+        assert exchange["blocked"] is True
+        assert exchange["results"] == []
+    assert b"private student pictures" not in (tmp_path / "chat.db").read_bytes()
+
+
+def test_changed_session_cannot_save_as_another_user(app_module):
+    with TestClient(app_module.app) as client:
+        login(client, "secretary")
+        response = client.post(
+            "/api/search",
+            headers={"X-Expected-User": "demo-teacher"},
+            json={"query": "benefits"},
+        )
+        assert response.status_code == 409
+        assert client.get(
+            "/api/chat/history", headers={"X-Expected-User": "demo-teacher"}
+        ).status_code == 409
+        assert client.get("/api/chat/history").json()["exchanges"] == []
+
+
+def test_database_failure_is_not_reported_as_success(app_module):
+    with TestClient(app_module.app, raise_server_exceptions=False) as client:
+        login(client, "teacher")
+        with patch.object(app_module, "save_exchange", side_effect=RuntimeError("database down")):
+            response = client.post("/api/search", json={"query": "benefits"})
+        assert response.status_code == 500
