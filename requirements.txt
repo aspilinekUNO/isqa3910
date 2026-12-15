@@ -4,4 +4,8 @@ pydantic==2.14.2
 scikit-learn==1.7.2
 requests==2.34.2
 beautifulsoup4==4.15.0
+pyodbc
+sqlalchemy
+python-dotenv
+alembic
 itsdangerous
