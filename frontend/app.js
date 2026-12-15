@@ -668,10 +668,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     chatWindow.scrollTop = chatWindow.scrollHeight;
   };
 
+  const showLoadingIndicator = () => {
+    const messageRow = document.createElement('div');
+    messageRow.className = 'message-row assistant-row';
+
+    messageRow.innerHTML = `
+      <div class="assistant-avatar">
+        <img src="/static/assets/logo.jpg"
+            alt="Assistant logo"
+            class="assistant-avatar-image">
+      </div>
+      <div class="assistant-card" role="status">
+        <div class="loading-dots" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+        <div class="loading-text">
+          Searching MPS resources...
+        </div>
+      </div>
+    `;
+
+    chatWindow.appendChild(messageRow);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+
+    return messageRow;
+  };
+
   const addAssistantReply = async (question) => {
     // Remember the topic at the moment of the search, even if it is changed later.
     const searchTopic = topicValue();
     const searchSchool = getSelectedSchool();
+    const loadingIndicator = showLoadingIndicator();
     try {
       const response = await fetch('/api/search', {
         method: 'POST',
@@ -717,6 +746,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         'I was unable to search MPS resources.',
         null
       );
+    } finally {
+      loadingIndicator.remove();
     }
   };
 
@@ -874,9 +905,17 @@ logoutButton.addEventListener('click', logout);
   await loadSchoolOptions();
 
   if (questionForm && questionInput) {
-    questionForm.addEventListener('submit', (event) => {
+    const sendButton = questionForm.querySelector('button[type="submit"]');
+
+    questionForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+
+      if (sendButton.disabled) {
+        return;
+      }
+
       const value = questionInput.value.trim();
+
       if (!value) {
         questionInput.focus();
         return;
@@ -886,7 +925,13 @@ logoutButton.addEventListener('click', logout);
       questionInput.value = '';
       questionInput.placeholder = 'Ask a question...';
 
-      addAssistantReply(value);
+      sendButton.disabled = true;
+
+      try {
+        await addAssistantReply(value);
+      } finally {
+        sendButton.disabled = false;
+      }
     });
   }
 
