@@ -1,5 +1,4 @@
 """Feedback persistence and administrator-only maintenance APIs."""
-import json
 import os
 import secrets
 import sqlite3
@@ -7,12 +6,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, Field
 
 from topics import TOPICS
+from mps_data import load_resources, get_resource
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -88,7 +88,7 @@ def db_connection():
     return conn
 
 
-def require_admin(credentials: HTTPBasicCredentials = Depends(security)):
+def require_admin(request: Request, credentials: HTTPBasicCredentials = Depends(security)):
     username = os.getenv('MPS_ADMIN_USERNAME', '')
     password = os.getenv('MPS_ADMIN_PASSWORD', '')
     if not (username and password):
@@ -103,27 +103,19 @@ def require_admin(credentials: HTTPBasicCredentials = Depends(security)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
                             detail='Administrator credentials required',
                             headers={'WWW-Authenticate': 'Basic realm="MPS Administration"'})
+    try:
+        session_user = request.session.get('user')
+    except AssertionError:
+        session_user = None
+    if not session_user or session_user.get('role') != 'administrator':
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail='Administrator role required')
     return True
 
 
 def catalog():
-    """Every resource staff can rate: search results plus Information Tree destinations."""
-    search_resources = json.loads((ROOT / 'mps_resources.json').read_text(encoding='utf-8'))
-    catalog_data = json.loads((ROOT / 'resource_catalog.json').read_text(encoding='utf-8'))
-
-    seen = {r.get('resource_id') for r in search_resources}
-    direct_resources = []
-    for item in catalog_data.get('resources', []):
-        if not item.get('id') or not item.get('url') or item['id'] in seen:
-            continue
-        seen.add(item['id'])
-        direct_resources.append({
-            'resource_id': item['id'],
-            'resource_name': item.get('title', item['id']),
-            'category': 'Information Tree',
-            'source_url': item['url'],
-        })
-    return search_resources + direct_resources
+    """Return resources available for retrieval and feedback."""
+    return load_resources()
 
 
 PRIVACY_PLACEHOLDER = '[withheld for privacy]'
@@ -147,13 +139,18 @@ class FeedbackSubmission(BaseModel):
 
 
 @router.post('/feedback', status_code=201)
-def submit_feedback(payload: FeedbackSubmission):
+def submit_feedback(payload: FeedbackSubmission, request: Request):
+    if request.session.get('user') is None:
+        raise HTTPException(
+            status_code=401,
+            detail='Authentication required.'
+        )
     if payload.resource_id == NO_MATCH_ID:
         if payload.access_method != 'search' or not payload.query.strip():
             raise HTTPException(400, 'No-match feedback requires the search question')
         resource_name = NO_MATCH_NAME
     else:
-        resource = next((r for r in catalog() if r.get('resource_id') == payload.resource_id), None)
+        resource = get_resource(payload.resource_id)
         if resource is None:
             raise HTTPException(400, 'Unknown resource ID')
         resource_name = resource.get('resource_name', payload.resource_id)
@@ -206,7 +203,12 @@ def admin_resources():
 @router.get('/admin/health', dependencies=[Depends(require_admin)])
 def admin_health():
     checks = {}
-    for filename in ('resource_catalog.json', 'information_tree.json', 'mps_resources.json', 'data/schools.csv'):
+    for filename in (
+        'tree/information_catalog.jsonl',
+        'tree/information_tree.json',
+        'tree/information_tree_summary.json',
+        'data/schools.csv'
+    ):
         path = ROOT / filename
         checks[filename] = {'exists': path.is_file(), 'bytes': path.stat().st_size if path.is_file() else None}
     try:
@@ -216,8 +218,11 @@ def admin_health():
     except sqlite3.Error as error:
         checks['feedback_database'] = {'status': 'error', 'detail': str(error)}
     try:
-        catalog()
-        checks['rating_catalog'] = {'status': 'ok', 'detail': 'resource files parse correctly'}
+        resources = catalog()
+        checks['rating_catalog'] = {
+            'status': 'ok',
+            'detail': f'{len(resources):,} available resources'
+        }
     except (OSError, ValueError) as error:
         checks['rating_catalog'] = {'status': 'error', 'detail': str(error)}
     healthy = all(c.get('exists', c.get('status') == 'ok') for c in checks.values())

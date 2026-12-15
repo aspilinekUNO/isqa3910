@@ -2,7 +2,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const topicDropdown = document.querySelector('.topic-dropdown');
   const topicSummary = document.getElementById('topic-selected');
   const topicItems = document.querySelectorAll('.topic-dropdown .menu-item');
-  const topicValue = () => document.querySelector('.topic-dropdown .menu-item.active')?.dataset.topic || 'Students';
+  const topicValue = () => document.querySelector('.topic-dropdown .menu-item.active')?.dataset.topic || 'General';
   const schoolDropdown = document.querySelector('.school-dropdown');
   const schoolSummary = document.getElementById('school-selected');
   const schoolMenu = document.getElementById('school-menu');
@@ -11,8 +11,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const resetFiltersButton = document.getElementById('reset-filters');
   const visitSchoolButton = document.getElementById('visit-school-site');
   const chatWindow = document.getElementById('chat-window');
-  const defaultSchoolName = 'Andersen Middle School';
+  const informationTreeContainer = document.getElementById('information-tree');
+  const defaultSchoolName = 'District';
   let schoolOptions = [];
+  let informationTreeData = null;
   const loginScreen = document.getElementById('login-screen');
   const application = document.getElementById('application');
   const loginButton = document.getElementById('login-button');
@@ -252,16 +254,73 @@ document.addEventListener('DOMContentLoaded', async () => {
     const label = document.createElement('label');
     label.textContent = labelText;
 
-    const rating = document.createElement('select');
-    rating.required = true;
-    rating.setAttribute('aria-label', 'Star rating');
-    [['', 'Select stars'], ['1', '★ 1'], ['2', '★★ 2'], ['3', '★★★ 3'],
-      ['4', '★★★★ 4'], ['5', '★★★★★ 5']].forEach(([value, text]) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = text;
-      rating.appendChild(option);
+    const rating = document.createElement('input');
+    rating.type = 'hidden';
+    rating.value = '';
+
+    const starGroup = document.createElement('div');
+    starGroup.className = 'star-rating';
+    starGroup.setAttribute('role', 'group');
+    starGroup.setAttribute('aria-label', 'Star rating');
+
+    const ratingText = document.createElement('span');
+    ratingText.className = 'rating-text';
+    ratingText.textContent = 'Select a rating';
+
+    const ratingLabels = [
+      '',
+      'Not helpful',
+      'Slightly helpful',
+      'Somewhat helpful',
+      'Helpful',
+      'Very helpful'
+    ];
+
+    const stars = [];
+
+    const paintStars = (value) => {
+      stars.forEach((star, index) => {
+        star.classList.toggle('selected', index < value);
+      });
+    };
+
+    for (let i = 1; i <= 5; i++) {
+      const star = document.createElement('button');
+
+      star.type = 'button';
+      star.className = 'rating-star';
+      star.textContent = '★';
+
+      star.setAttribute('aria-label', `${i} out of 5 stars`);
+      star.setAttribute('aria-pressed', 'false');
+
+      star.addEventListener('click', () => {
+        rating.value = String(i);
+        ratingText.textContent = ratingLabels[i];
+
+        stars.forEach((button, index) => {
+          button.setAttribute(
+            'aria-pressed',
+            String(index + 1 === i)
+          );
+        });
+
+        paintStars(i);
+      });
+
+      star.addEventListener('mouseenter', () => {
+        paintStars(i);
+      });
+
+      stars.push(star);
+      starGroup.appendChild(star);
+    }
+
+    starGroup.addEventListener('mouseleave', () => {
+      paintStars(Number(rating.value));
     });
+
+    starGroup.appendChild(ratingText);
 
     const comment = document.createElement('textarea');
     comment.maxLength = 1500;
@@ -276,13 +335,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const status = document.createElement('span');
     status.setAttribute('role', 'status');
 
-    form.append(label, rating, comment, submit, status);
+    form.append(label, rating, starGroup, comment, submit, status);
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!rating.value) {
         status.textContent = 'Please choose a star rating.';
-        rating.focus();
+        stars[0].focus();
         return;
       }
       submit.disabled = true;
@@ -359,7 +418,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     bubble.className = 'assistant-card';
 
     const intro = document.createElement('p');
-    intro.textContent = 'I found these resources that may help:';
+    intro.textContent = `I found ${results.length} ${
+      results.length === 1 ? 'resource' : 'resources'
+    } that may help:`;
 
     bubble.appendChild(intro);
 
@@ -373,7 +434,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const title = document.createElement('h3');
       title.className = 'resource-title';
-      title.textContent = result.resource_name;
+
+      const titleLink = document.createElement('a');
+      titleLink.href = result.source_url;
+      titleLink.target = '_blank';
+      titleLink.rel = 'noopener noreferrer';
+      titleLink.textContent = `${result.resource_name} ↗`;
+
+      title.appendChild(titleLink);
 
       const category = document.createElement('div');
       category.className = 'resource-category';
@@ -386,31 +454,47 @@ document.addEventListener('DOMContentLoaded', async () => {
         category.append(' ', badge);
       }
 
-      const description = document.createElement('p');
-      description.className = 'resource-description';
-      description.textContent = result.description;
+      const metadata = document.createElement('div');
+      metadata.className = 'resource-metadata';
 
-      const link = document.createElement('a');
-      link.className = 'resource-link';
-      link.href = result.source_url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = 'Open Resource ↗';
+      const school = document.createElement('span');
+      school.textContent = result.scope_name || '';
 
-      card.appendChild(title);
-      card.appendChild(category);
-      card.appendChild(description);
-      card.appendChild(link);
+      const type = document.createElement('span');
+      const typeLabels = {
+        'Web page/direct link': 'Webpage',
+        'Google Drive document': 'Google Drive',
+        'Microsoft Office document': 'Office document',
+        'Image/media resource': 'Media',
+        'Directory/contact listing': 'Directory'
+      };
+
+      type.textContent =
+        typeLabels[result.resource_type] ||
+        result.resource_type || '';
+
+      metadata.append(school, type);
+      card.append(title, metadata, category);
 
       // Feedback is associated with a stable catalog ID, never with a display title.
       if (result.resource_id) {
-        card.appendChild(createFeedbackForm({
+        const feedback = document.createElement('details');
+        feedback.className = 'resource-feedback';
+
+        const summary = document.createElement('summary');
+        summary.textContent = 'Rate this resource';
+
+        feedback.appendChild(summary);
+
+        feedback.appendChild(createFeedbackForm({
           resourceId: result.resource_id,
           accessMethod: 'search',
           query,
           topic,
           labelText: 'How helpful was finding this resource?',
         }));
+
+        card.appendChild(feedback);
       }
 
       resultsContainer.appendChild(card);
@@ -443,6 +527,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const addAssistantReply = async (question, version, userId) => {
     // Remember the topic at the moment of the search, even if it is changed later.
     const searchTopic = topicValue();
+    const searchSchool = getSelectedSchool();
     try {
       const response = await fetch('/api/search', {
         method: 'POST',
@@ -453,6 +538,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         body: JSON.stringify({
           query: question,
           topic: searchTopic,
+          school: searchSchool === 'District'
+            ? null
+            : searchSchool,
         })
       });
 
@@ -477,7 +565,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    renderMessage('assistant', 'Hi! Ask me about the selected topic and school, and I’ll summarize the most relevant information.', null);
+    renderMessage('assistant', 'Welcome! Search for MPS staff resources using a question or keywords. Select a school or topic to narrow your results.', null);
   };
 
   const syncTopicSummary = () => {
@@ -493,6 +581,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       schoolSummary.textContent = selectedSchool;
     }
     getSchoolItems().forEach((item) => item.classList.toggle('active', item.dataset.school === selectedSchool));
+
+    if (informationTreeData) {
+      renderInformationTree(informationTreeData);
+    }
   };
 
   const showApplication = async (user) => {
@@ -541,6 +633,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const showLogin = () => {
     application.hidden = true;
     loginScreen.hidden = false;
+    adminDashboardButton.hidden = true;
   };
 
   const checkAuthentication = async () => {
@@ -576,6 +669,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   loginButton.addEventListener('click', login);
 
   checkAuthentication();
+
+  adminDashboardButton.addEventListener('click', () => {
+    window.location.href = '/api/admin';
+  });
 
   const logoutButton = document.getElementById('logout-button');
 
@@ -616,7 +713,7 @@ logoutButton.addEventListener('click', logout);
 
   if (resetFiltersButton) {
     resetFiltersButton.addEventListener('click', () => {
-      const defaultTopic = 'Students';
+      const defaultTopic = 'General';
 
       topicItems.forEach((item) => item.classList.toggle('active', item.dataset.topic === defaultTopic));
       getSchoolItems().forEach((item) => item.classList.toggle('active', item.dataset.school === defaultSchoolName));
