@@ -10,21 +10,14 @@ from mps_data import load_resources, is_numbered_policy
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _authenticated_client():
-    client = TestClient(main.app)
-
-    response = client.post(
-        "/api/auth/mock-login",
-        json={"user_identifier": "teacher"},
-    )
-
-    assert response.status_code == 200
-    return client
+def _authenticated_client(monkeypatch):
+    monkeypatch.setattr(main, "require_session_user", lambda request: {"user_id": "teacher"})
+    return TestClient(main.app)
 
 
 @pytest.fixture
-def tree():
-    with _authenticated_client() as client:
+def tree(monkeypatch):
+    with _authenticated_client(monkeypatch) as client:
         response = client.get("/api/information-tree")
 
     assert response.status_code == 200
@@ -133,7 +126,7 @@ def test_unavailable_catalog_returns_503(monkeypatch, error):
     )
 
     try:
-        with _authenticated_client() as client:
+        with _authenticated_client(monkeypatch) as client:
             response = client.get("/api/information-tree")
 
         assert response.status_code == 503
