@@ -173,6 +173,10 @@ allows to sign in: **any Microsoft identity allowed by that configuration can
 create a standard-user profile**. Keep HTTPS enabled, and enable the App Service
 token store/claims mapping so the injected principal contains both `tid` and
 `oid`. In the application's environment configure Azure SQL as in `.env.example`.
+For user-assigned managed identity, attach the identity to App Service, set
+`AZURE_CLIENT_ID` to its client ID, and grant the identity's database user
+the required Azure SQL permissions. App Service Contributor access alone does
+not grant database access.
 App Service mode is selected automatically when `WEBSITE_AUTH_ENABLED=true`;
 `AUTH_MODE=app_service` can also be set explicitly. Never set the platform
 `WEBSITE_AUTH_*` or `WEBSITE_SITE_NAME` variables yourself or run App Service

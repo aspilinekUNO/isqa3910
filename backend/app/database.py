@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import struct
 import sqlite3
+import logging
 from typing import Generator, Union
 from contextlib import contextmanager
 
@@ -15,10 +16,13 @@ except ImportError:
 
 # Try to import Azure identity for managed identity support
 try:
+    from azure.core.exceptions import AzureError
     from azure.identity import DefaultAzureCredential
     AZURE_IDENTITY_AVAILABLE = True
 except ImportError:
     AZURE_IDENTITY_AVAILABLE = False
+
+logger = logging.getLogger(__name__)
 
 
 def get_db_mode() -> str:
@@ -92,16 +96,20 @@ def _get_azure_connection() -> pyodbc.Connection:
             "AZURE_SQL_SERVER and AZURE_SQL_DATABASE environment variables are required"
         )
     
-    # Try managed identity first (recommended for security)
-    if AZURE_IDENTITY_AVAILABLE and os.getenv("AZURE_CLIENT_ID"):
-        try:
-            return _get_azure_connection_managed_identity(server, database)
-        except Exception as e:
-            print(f"⚠ Managed identity auth failed, falling back to SQL auth: {e}")
-    
-    # Fall back to SQL authentication
     username = os.getenv("AZURE_SQL_USERNAME")
     password = os.getenv("AZURE_SQL_PASSWORD")
+    if os.getenv("AZURE_CLIENT_ID"):
+        if not AZURE_IDENTITY_AVAILABLE:
+            if not (username and password):
+                raise ImportError("azure-identity is required for managed identity auth")
+            logger.warning("azure-identity is unavailable; falling back to SQL authentication")
+        elif not (username and password):
+            return _get_azure_connection_managed_identity(server, database)
+        else:
+            try:
+                return _get_azure_connection_managed_identity(server, database)
+            except (AzureError, pyodbc.Error, OSError) as error:
+                logger.warning("Managed identity auth failed; falling back to SQL authentication: %s", error)
     
     if username and password:
         return _get_azure_connection_sql_auth(server, database, username, password)

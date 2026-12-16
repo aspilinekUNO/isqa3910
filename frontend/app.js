@@ -914,13 +914,20 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const checkAuthentication = async () => {
     loginButton.disabled = true;
+    document.getElementById('login-error').textContent = '';
     try {
       const response = await fetch('/api/auth/me');
+      const data = await response.json().catch(() => null);
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(typeof error.detail === 'string' ? error.detail : 'Unable to load your profile.');
+        throw new Error(
+          typeof data?.detail === 'string'
+            ? data.detail
+            : `Unable to load your profile (HTTP ${response.status}). Please try again or contact your administrator.`
+        );
       }
-      const data = await response.json();
+      if (!data || typeof data.authenticated !== 'boolean') {
+        throw new Error('Unable to load your profile: the server returned an invalid response.');
+      }
 
       if (data.authenticated) {
         await showApplication(data.user);
