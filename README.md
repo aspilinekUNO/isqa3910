@@ -178,6 +178,9 @@ App Service mode is selected automatically when `WEBSITE_AUTH_ENABLED=true`;
 `WEBSITE_AUTH_*` or `WEBSITE_SITE_NAME` variables yourself or run App Service
 mode behind an untrusted proxy: the app trusts identity headers only because
 Easy Auth strips external copies. Do not expose the app process directly.
+Sign-ins started by the application's sign-in button return to `/`. If App
+Service itself challenges an unauthenticated deep link before the app runs,
+its authentication configuration controls that redirect.
 
 For an existing Azure SQL database, apply this migration once before deploying
 the new app (it can be rerun):

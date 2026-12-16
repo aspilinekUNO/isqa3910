@@ -318,7 +318,7 @@ def health_check() -> dict[str, str]:
 @app.get("/api/auth/login")
 def login(request: Request):
     if request.app.state.auth_mode == "app_service":
-        return RedirectResponse("/.auth/login/aad", status_code=302)
+        return RedirectResponse("/.auth/login/aad?post_login_redirect_uri=/", status_code=302)
     config = entra.configuration()
     flow = entra.create_client(config).initiate_auth_code_flow(
         scopes=[], redirect_uri=config["ENTRA_REDIRECT_URI"]

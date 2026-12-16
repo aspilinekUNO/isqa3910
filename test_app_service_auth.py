@@ -38,7 +38,9 @@ def test_auto_provision_restore_and_multitenant_isolation(app_module, monkeypatc
         second = principal(tenant=other_tenant, object_id=object_id, email="second@example.test")
         assert client.get("/api/auth/me", headers=second).json()["user"]["user_id"] != user["user_id"]
         assert client.get("/api/chat/history", headers=second).json()["exchanges"] == []
-        assert client.get("/api/auth/login", follow_redirects=False).headers["location"] == "/.auth/login/aad"
+        assert client.get("/api/auth/login", follow_redirects=False).headers["location"] == (
+            "/.auth/login/aad?post_login_redirect_uri=/"
+        )
         assert client.post("/api/auth/logout").json()["logout_url"].startswith("/.auth/logout")
 
 
