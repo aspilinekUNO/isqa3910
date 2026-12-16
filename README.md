@@ -254,8 +254,10 @@ Use **Bookmark** on a result to save it to the left-hand list; bookmarks can
 also be removed. Bookmarks refer to catalog IDs, so a removed catalog resource
 is shown as unavailable. Both chats and bookmarks persist across sign-ins.
 Queries blocked by the existing student-privacy check
-are stored as `[withheld for privacy]` instead of the original text. That check
-is limited and does not guarantee that other questions contain no sensitive data.
+appear as `[withheld for privacy]` in chat history. Newly blocked queries retain
+their original text in the database for administrator review and may contain
+sensitive information; protect the database and its backups. That check is
+limited and does not guarantee that other questions contain no sensitive data.
 Searches that fail before they are saved cannot be restored.
 
 SQLite is used by default at `runtime/app.db`; set `MPS_LOCAL_DB` to change the
@@ -267,6 +269,7 @@ migration once (or again safely):
 ```bash
 sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i "./migrate_chat_history.sql" -b
 sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i "./migrate_conversations_bookmarks.sql" -b
+sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i "./migrate_flagged_messages.sql" -b
 ```
 
 New databases created with `azure_schema.sql` already include both tables. The

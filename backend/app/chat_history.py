@@ -18,7 +18,9 @@ def _prepare_local_table(connection):
                 Blocked INTEGER NOT NULL,
                 Results TEXT NOT NULL,
                 CreatedAt TEXT NOT NULL,
-                ConversationID TEXT
+                ConversationID TEXT,
+                OriginalQuestion TEXT,
+                BlockReason TEXT
             )
         """)
         connection.execute("""
@@ -28,6 +30,10 @@ def _prepare_local_table(connection):
         columns = {row[1] for row in connection.execute("PRAGMA table_info(ChatHistory)")}
         if "ConversationID" not in columns:
             connection.execute("ALTER TABLE ChatHistory ADD COLUMN ConversationID TEXT")
+        if "OriginalQuestion" not in columns:
+            connection.execute("ALTER TABLE ChatHistory ADD COLUMN OriginalQuestion TEXT")
+        if "BlockReason" not in columns:
+            connection.execute("ALTER TABLE ChatHistory ADD COLUMN BlockReason TEXT")
         connection.execute("""
             CREATE TABLE IF NOT EXISTS Bookmarks (
                 UserIdentifier TEXT NOT NULL,
@@ -43,7 +49,8 @@ class ConversationNotFound(Exception):
     pass
 
 
-def save_exchange(user_id, question, topic, blocked, results, conversation_id=None):
+def save_exchange(user_id, question, topic, blocked, results, conversation_id=None,
+                  original_question=None, block_reason=None):
     created_at = datetime.now(timezone.utc).isoformat()
     with get_connection() as connection, closing(connection):
         _prepare_local_table(connection)
@@ -58,10 +65,12 @@ def save_exchange(user_id, question, topic, blocked, results, conversation_id=No
             conversation_id = str(uuid4())
         connection.cursor().execute(
             """INSERT INTO ChatHistory
-               (UserIdentifier, Question, Topic, Blocked, Results, CreatedAt, ConversationID)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               (UserIdentifier, Question, Topic, Blocked, Results, CreatedAt, ConversationID,
+                OriginalQuestion, BlockReason)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (user_id, question, topic, int(blocked), json.dumps(results), created_at,
-             None if conversation_id == "legacy" else conversation_id),
+             None if conversation_id == "legacy" else conversation_id,
+             original_question, block_reason),
         )
         connection.commit()
     return created_at, conversation_id
@@ -110,6 +119,25 @@ def list_conversations(user_id):
                 conversations[key] = {"id": key, "title": question, "updated_at": created_at}
             conversations[key]["title"] = question
         return list(conversations.values())
+
+
+def list_flagged_messages():
+        with get_connection() as connection, closing(connection):
+            _prepare_local_table(connection)
+            user_identifier = "u.UserIdentifier"
+            if get_db_mode() == "azure":
+                user_identifier += " COLLATE Latin1_General_100_BIN2"
+            rows = connection.cursor().execute(
+                f"""SELECT h.ChatID, h.UserIdentifier, u.DisplayName, u.Email, h.CreatedAt,
+                           h.OriginalQuestion, h.BlockReason, h.Topic, h.ConversationID
+                    FROM ChatHistory h LEFT JOIN Users u ON h.UserIdentifier = {user_identifier}
+                    WHERE h.Blocked = 1 ORDER BY h.ChatID DESC"""
+            ).fetchall()
+            return [
+                dict(zip(("chat_id", "user_identifier", "display_name", "email", "created_at",
+                          "original_question", "block_reason", "topic", "conversation_id"), row))
+                for row in rows
+            ]
 
 
 def list_bookmarks(user_id):

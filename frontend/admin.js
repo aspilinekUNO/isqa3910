@@ -481,10 +481,38 @@ async function renderHealth() {
     Object.entries(data.checks).forEach(([name,check])=>{const tr=document.createElement('tr');td(tr,name);td(tr,check.status || (check.exists?'Available':'Missing'));td(tr,check.detail || (check.bytes!=null?`${check.bytes} bytes`:''));$('checks').appendChild(tr);});
   } catch(e){$('health-overall').textContent=e.message;}
 }
+async function renderFlaggedMessages() {
+  const status = $('flagged-status');
+  $('refresh-flagged').disabled = true;
+  status.className = 'muted';
+  status.textContent = 'Loading flagged messages…';
+  try {
+    const data = await api('/api/admin/flagged-messages');
+    clear('flagged-messages');
+    data.messages.forEach(item => {
+      const tr = document.createElement('tr');
+      [item.created_at, item.display_name || 'Unavailable', item.user_identifier,
+       item.email || 'Not recorded', item.original_question ?? 'Unavailable (previously redacted)',
+       item.block_reason || 'Not recorded', item.topic || '—', item.conversation_id || 'Legacy']
+        .forEach(value => td(tr, value));
+      $('flagged-messages').appendChild(tr);
+    });
+    if (!data.messages.length) emptyRow('flagged-messages', 8, 'No flagged messages.');
+    status.textContent = `${data.messages.length} flagged messages`;
+  } catch (error) {
+    clear('flagged-messages');
+    status.className = 'error';
+    status.textContent = `Unable to load flagged messages: ${error.message}`;
+  } finally {
+    $('refresh-flagged').disabled = false;
+  }
+}
 document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>{
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b===button)));
   document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!==button.dataset.tab);
+  if (button.dataset.tab === 'flagged') renderFlaggedMessages();
 }));
+$('refresh-flagged').addEventListener('click', renderFlaggedMessages);
 $('back-to-search').addEventListener('click',()=>{window.location.href='/';});
 $('filter').addEventListener('input', () => {
   currentPage = 1;

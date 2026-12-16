@@ -241,6 +241,8 @@ def search_mps(
             not allowed,
             results,
             search_request.conversation_id,
+            search_request.query if not allowed else None,
+            reason if not allowed else None,
         )
     except ConversationNotFound as error:
         raise HTTPException(status_code=404, detail="Conversation not found.") from error
