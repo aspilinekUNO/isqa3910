@@ -37,7 +37,7 @@ const feedbackTables = [
     },
     {
         id: 'reviews',
-        placeholder: 'Search resource, question, comment...',
+        placeholder: 'Search resource, question, comment, or user ID',
         filters: [
             { label: 'Topic', column: 4 },
             { label: 'Stars', column: 2 },
@@ -64,11 +64,11 @@ function renderFeedback(data) {
   data.summary.forEach(item=>{const tr=document.createElement('tr');[item.resource_name,item.resource_id,item.average_rating,item.count,item.search_count,item.tree_count].forEach(x=>td(tr,x));$('summary').appendChild(tr);});
   (data.by_topic||[]).forEach(item=>{const tr=document.createElement('tr');[item.topic,item.count,item.average_rating,item.no_match_count,item.low_count].forEach(x=>td(tr,x));$('by-topic').appendChild(tr);});
   (data.unanswered||[]).forEach(item=>{const tr=document.createElement('tr');[item.query,item.topic||'—',item.count,item.average_rating,item.last_seen].forEach(x=>td(tr,x));$('unanswered').appendChild(tr);});
-  data.feedback.forEach(item=>{const tr=document.createElement('tr');[item.submitted_at,item.resource_name,`${item.rating}/5`,item.access_method==='tree'?'Information Tree':'Search',item.topic||'—',item.query||'—',item.comment||'—'].forEach(x=>td(tr,x));$('reviews').appendChild(tr);});
+  data.feedback.forEach(item=>{const tr=document.createElement('tr');[item.submitted_at,item.resource_name,`${item.rating}/5`,item.access_method==='tree'?'Information Tree':'Search',item.topic||'—',item.query||'—',item.comment||'—',item.user_identifier||'Not recorded'].forEach(x=>td(tr,x));$('reviews').appendChild(tr);});
   if (!data.summary.length) emptyRow('summary',6,'No ratings yet.');
   if (!(data.by_topic||[]).length) emptyRow('by-topic',5,'No ratings yet.');
   if (!(data.unanswered||[]).length) emptyRow('unanswered',5,'No rated searches without a match.');
-  if (!count) emptyRow('reviews',7,'No feedback submitted yet.');
+  if (!count) emptyRow('reviews',8,'No feedback submitted yet.');
 }
 
 function setupFeedbackTable(config) {

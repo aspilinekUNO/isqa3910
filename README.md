@@ -320,6 +320,19 @@ Functional and regression tests have been run locally; final end-to-end and host
 
 Search results, no-match replies, and sidebar links support optional star ratings and comments. The administrator dashboard at `/api/admin` requires an administrator session and server-configured credentials. It provides feedback reports, a searchable and filterable read-only resource directory, and system health checks.
 
+New feedback is linked to the signed-in user and saved in Azure SQL when it is
+configured. Otherwise it uses the local feedback SQLite database. For an existing
+Azure SQL database, apply the migration before deploying:
+
+```bash
+sqlcmd -S "$AZURE_SQL_SERVER" -d "$AZURE_SQL_DATABASE" -G -P "$TOKEN_FILE" -i "./migrate_feedback.sql" -b
+```
+
+The application database principal needs SELECT and INSERT access to `feedback`;
+the migration grants these to `db_user_manager` if present. Existing feedback
+remains in SQLite and is not shown in the Azure SQL dashboard. Its submitter
+was not recorded and cannot be recovered from those records.
+
 See [MPS Administrator Handoff Documentation](docs/MPS_ADMIN_HANDOFF.md) for setup, dashboard access, data handling, and additional limitations.
 
 ## Known Limitations

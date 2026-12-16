@@ -161,5 +161,9 @@ def test_app_service_user_can_load_tree_and_submit_feedback(app_module, monkeypa
                 json={"resource_id": "SEARCH-NO-MATCH", "rating": 5, "query": "example"},
             )
             assert response.status_code == 201
+            with sqlite3.connect(tmp_path / "feedback.db") as db:
+                assert db.execute("SELECT user_identifier FROM feedback").fetchone()[0] == (
+                    f"entra:{TENANT}:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+                )
     finally:
         app_module.load_information_tree_data.cache_clear()

@@ -53,7 +53,9 @@ async def always_revalidate_frontend(request, call_next):
     path = request.url.path
     if path == "/" or path == "/api/admin" or path.startswith("/static/"):
         response.headers["Cache-Control"] = "no-cache"
-    elif path == "/api/search" or path.startswith(("/api/auth/", "/api/chat/", "/api/bookmarks")):
+    elif path in ("/api/search", "/api/feedback") or path.startswith(
+        ("/api/auth/", "/api/chat/", "/api/bookmarks", "/api/admin/")
+    ):
         response.headers["Cache-Control"] = "no-store"
     return response
 
