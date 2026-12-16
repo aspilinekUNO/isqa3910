@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from topics import TOPICS
 from mps_data import load_resources, get_resource
 from .auth.current_user import require_session_user
+from .chat_history import list_flagged_messages
 from .database import get_connection, get_db_mode
 
 try:
@@ -233,6 +234,11 @@ def admin_feedback():
 @router.get('/admin/resources', dependencies=[Depends(require_admin)])
 def admin_resources():
     return {'resources': catalog()}
+
+
+@router.get('/admin/flagged-messages', dependencies=[Depends(require_admin)])
+def admin_flagged_messages():
+    return {'messages': list_flagged_messages()}
 
 
 @router.get('/admin/health', dependencies=[Depends(require_admin)])

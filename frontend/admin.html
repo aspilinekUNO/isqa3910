@@ -361,7 +361,7 @@
     <header>
         <div class="header-copy">
             <h1>MPS Resource Maintenance</h1>
-            <p>Administrator-only feedback, resource directory, health, and support guide</p>
+            <p>Administrator-only feedback, flagged messages, resource directory, health, and support guide</p>
         </div><button id="back-to-search" class="back-to-search" type="button">Back to Search</button>
     </header>
     <main>
@@ -380,6 +380,10 @@
 
             <button data-tab="recent-feedback" aria-selected="false">
                 Recent feedback
+            </button>
+
+            <button data-tab="flagged" aria-selected="false">
+                Flagged messages
             </button>
 
             <button data-tab="resources" aria-selected="false">
@@ -486,6 +490,30 @@
                 </table>
             </div>
             </section>
+        <section id="flagged" class="panel" hidden>
+            <h2>Flagged messages</h2>
+            <p class="muted">Blocked searches may contain sensitive information. Older blocked messages
+                cannot be recovered if their original text was not retained.</p>
+            <button id="refresh-flagged" type="button">Refresh messages</button>
+            <p id="flagged-status" role="status" class="muted"></p>
+            <div class="scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Submitted (UTC)</th>
+                            <th>User</th>
+                            <th>User ID</th>
+                            <th>Email</th>
+                            <th>Original message</th>
+                            <th>Reason</th>
+                            <th>Topic</th>
+                            <th>Conversation ID</th>
+                        </tr>
+                    </thead>
+                    <tbody id="flagged-messages"></tbody>
+                </table>
+            </div>
+        </section>
         <section id="resources" class="panel" hidden>
             <h2>Resource directory (read-only)</h2>
 
@@ -595,7 +623,7 @@
             <p>Full instructions: <code>docs/MPS_ADMIN_HANDOFF.md</code> in the repository.</p>
         </section>
     </main>
-    <script src="/static/admin.js?v=5"></script>
+    <script src="/static/admin.js?v=6"></script>
 </body>
 
 </html>

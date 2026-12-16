@@ -88,6 +88,8 @@ CREATE TABLE [dbo].[ChatHistory] (
     [Results] NVARCHAR(MAX) NOT NULL,
     [CreatedAt] NVARCHAR(35) NOT NULL,
     [ConversationID] VARCHAR(36) NULL,
+    [OriginalQuestion] NVARCHAR(MAX) NULL,
+    [BlockReason] NVARCHAR(100) NULL,
     INDEX idx_chat_history_user NONCLUSTERED ([UserIdentifier], [ChatID])
 );
 

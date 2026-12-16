@@ -94,16 +94,39 @@ def test_history_survives_login_and_is_isolated(app_module):
         assert exchange["created_at"]
 
 
-def test_blocked_question_text_is_not_stored(app_module, tmp_path):
-    with TestClient(app_module.app) as client:
+def test_flagged_messages_are_admin_only_and_history_stays_redacted(app_module, monkeypatch, tmp_path):
+    monkeypatch.setenv("MPS_ADMIN_USERNAME", "admin")
+    monkeypatch.setenv("MPS_ADMIN_PASSWORD", "test-password")
+    auth = ("admin", "test-password")
+    with TestClient(app_module.app) as client, TestClient(app_module.app) as administrator:
         login(client, "teacher")
-        response = client.post("/api/search", json={"query": "private student pictures"})
+        response = client.post("/api/search", json={"query": "private student pictures", "topic": "Staff"})
         assert response.json()["blocked"] is True
+        conversation_id = response.json()["conversation_id"]
+        assert client.post("/api/search", json={"query": "benefits"}).status_code == 200
         exchange = client.get("/api/chat/history").json()["exchanges"][0]
         assert exchange["query"] == "[withheld for privacy]"
         assert exchange["blocked"] is True
         assert exchange["results"] == []
-    assert b"private student pictures" not in (tmp_path / "chat.db").read_bytes()
+        assert client.get("/api/chat/conversations").json()["conversations"][-1]["title"] == "[withheld for privacy]"
+        assert client.get("/api/admin/flagged-messages", auth=auth).status_code == 403
+        assert administrator.get("/api/admin/flagged-messages", auth=auth).status_code == 403
+        with sqlite3.connect(tmp_path / "chat.db") as db:
+            db.execute("UPDATE Users SET Role = 'administrator' WHERE EntraObjectID = ?", (SECRETARY,))
+        login(administrator, "secretary")
+        assert administrator.get("/api/admin/flagged-messages").status_code == 401
+        flagged = administrator.get("/api/admin/flagged-messages", auth=auth)
+        assert flagged.headers["cache-control"] == "no-store"
+        messages = flagged.json()["messages"]
+        assert len(messages) == 1
+        assert messages[0]["original_question"] == "private student pictures"
+        assert messages[0]["block_reason"] == "student_images"
+        assert messages[0]["user_identifier"] == "demo-teacher"
+        assert messages[0]["display_name"] == "Teacher"
+        assert messages[0]["email"] == "teacher@example.test"
+        assert messages[0]["topic"] == "Staff"
+        assert messages[0]["conversation_id"] == conversation_id
+        assert messages[0]["created_at"]
 
 
 def test_changed_session_cannot_save_as_another_user(app_module):
@@ -163,13 +186,21 @@ def test_existing_history_is_accessible_as_legacy_conversation(app_module, tmp_p
             (UserIdentifier, Question, Topic, Blocked, Results, CreatedAt)
             VALUES (?, ?, ?, ?, ?, ?)""",
             ("demo-teacher", "old question", "Staff", 0, "[]", "2026-01-01"))
+        db.execute("""INSERT INTO ChatHistory
+            (UserIdentifier, Question, Topic, Blocked, Results, CreatedAt)
+            VALUES (?, ?, ?, ?, ?, ?)""",
+            ("demo-teacher", "[withheld for privacy]", "Staff", 1, "[]", "2026-01-02"))
     with TestClient(app_module.app) as client:
         login(client, "teacher")
         chats = client.get("/api/chat/conversations").json()["conversations"]
         assert chats[0]["id"] == "legacy"
         assert client.get("/api/chat/conversations/legacy").json()["exchanges"][0]["query"] == "old question"
         assert client.post("/api/search", json={"query": "follow up", "conversation_id": "legacy"}).status_code == 200
-        assert len(client.get("/api/chat/conversations/legacy").json()["exchanges"]) == 2
+        assert len(client.get("/api/chat/conversations/legacy").json()["exchanges"]) == 3
+        from backend.app.chat_history import list_flagged_messages
+        flagged = list_flagged_messages()
+        assert flagged[0]["original_question"] is None
+        assert flagged[0]["block_reason"] is None
 
 
 def test_bookmarks_persist_and_are_private(app_module, monkeypatch):
