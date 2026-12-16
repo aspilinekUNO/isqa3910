@@ -2,6 +2,7 @@
 import os
 import secrets
 import sqlite3
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -14,6 +15,14 @@ from pydantic import BaseModel, Field
 from topics import TOPICS
 from mps_data import load_resources, get_resource
 from .auth.current_user import require_session_user
+from .database import get_connection, get_db_mode
+
+try:
+    import pyodbc
+except ImportError:
+    DATABASE_ERRORS = (sqlite3.Error, OSError, ValueError, ImportError)
+else:
+    DATABASE_ERRORS = (sqlite3.Error, pyodbc.Error, OSError, ValueError, ImportError)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -65,28 +74,46 @@ security = HTTPBasic(auto_error=False)
 router = APIRouter(prefix='/api')
 
 
+@contextmanager
 def db_connection():
+    if get_db_mode() == 'azure':
+        with get_connection() as conn, closing(conn):
+            yield conn
+        return
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.row_factory = sqlite3.Row
-    conn.execute('''CREATE TABLE IF NOT EXISTS feedback (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        resource_id TEXT NOT NULL,
-        resource_name TEXT NOT NULL,
-        rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
-        comment TEXT NOT NULL DEFAULT '',
-        access_method TEXT NOT NULL,
-        submitted_at TEXT NOT NULL,
-        query TEXT NOT NULL DEFAULT '',
-        topic TEXT NOT NULL DEFAULT ''
-    )''')
-    # Upgrade databases created before the query column existed.
-    columns = {row['name'] for row in conn.execute('PRAGMA table_info(feedback)')}
-    if 'query' not in columns:
-        conn.execute("ALTER TABLE feedback ADD COLUMN query TEXT NOT NULL DEFAULT ''")
-    if 'topic' not in columns:
-        conn.execute("ALTER TABLE feedback ADD COLUMN topic TEXT NOT NULL DEFAULT ''")
-    return conn
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        conn.execute('''CREATE TABLE IF NOT EXISTS feedback (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            resource_id TEXT NOT NULL,
+            resource_name TEXT NOT NULL,
+            rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+            comment TEXT NOT NULL DEFAULT '',
+            access_method TEXT NOT NULL,
+            submitted_at TEXT NOT NULL,
+            query TEXT NOT NULL DEFAULT '',
+            topic TEXT NOT NULL DEFAULT '',
+            user_identifier TEXT
+        )''')
+        columns = {row[1] for row in conn.execute('PRAGMA table_info(feedback)')}
+        if 'query' not in columns:
+            conn.execute("ALTER TABLE feedback ADD COLUMN query TEXT NOT NULL DEFAULT ''")
+        if 'topic' not in columns:
+            conn.execute("ALTER TABLE feedback ADD COLUMN topic TEXT NOT NULL DEFAULT ''")
+        if 'user_identifier' not in columns:
+            conn.execute('ALTER TABLE feedback ADD COLUMN user_identifier TEXT')
+        conn.commit()
+        yield conn
+    finally:
+        conn.close()
+
+
+def _query_rows(cursor, sql, params=()):
+    cursor.execute(sql, params)
+    columns = [column[0] for column in cursor.description]
+    return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
 
 def require_admin(request: Request, credentials: HTTPBasicCredentials = Depends(security)):
@@ -143,7 +170,7 @@ class FeedbackSubmission(BaseModel):
 
 @router.post('/feedback', status_code=201)
 def submit_feedback(payload: FeedbackSubmission, request: Request):
-    require_session_user(request)
+    user = require_session_user(request)
     if payload.resource_id == NO_MATCH_ID:
         if payload.access_method != 'search' or not payload.query.strip():
             raise HTTPException(400, 'No-match feedback requires the search question')
@@ -161,35 +188,44 @@ def submit_feedback(payload: FeedbackSubmission, request: Request):
     if topic and topic not in TOPICS:
         raise HTTPException(400, 'Unknown topic')
     with db_connection() as conn:
-        conn.execute('''INSERT INTO feedback
-            (resource_id, resource_name, rating, comment, access_method, submitted_at, query, topic)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
+        conn.cursor().execute('''INSERT INTO feedback
+            (resource_id, resource_name, rating, comment, access_method, submitted_at, query, topic, user_identifier)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
             (payload.resource_id, resource_name, payload.rating, payload.comment.strip(),
-             payload.access_method, datetime.now(timezone.utc).isoformat(timespec='seconds'), query, topic))
+             payload.access_method, datetime.now(timezone.utc).isoformat(timespec='seconds'), query, topic,
+             user['user_id']))
+        conn.commit()
     return {'message': 'Feedback received'}
 
 
 @router.get('/admin/feedback', dependencies=[Depends(require_admin)])
 def admin_feedback():
     with db_connection() as conn:
-        records = [dict(r) for r in conn.execute('SELECT * FROM feedback ORDER BY id DESC LIMIT 1000')]
-        summary = [dict(r) for r in conn.execute('''SELECT resource_id, resource_name,
-            COUNT(*) AS count, ROUND(AVG(rating),2) AS average_rating,
+        cursor = conn.cursor()
+        azure = get_db_mode() == 'azure'
+        top_records = 'TOP 1000 ' if azure else ''
+        limit_records = '' if azure else ' LIMIT 1000'
+        top_unanswered = 'TOP 200 ' if azure else ''
+        limit_unanswered = '' if azure else ' LIMIT 200'
+        records = _query_rows(cursor, f'SELECT {top_records}* FROM feedback ORDER BY id DESC{limit_records}')
+        summary = _query_rows(cursor, '''SELECT resource_id, resource_name,
+            COUNT(*) AS count, ROUND(AVG(CAST(rating AS FLOAT)),2) AS average_rating,
             SUM(CASE WHEN access_method = 'search' THEN 1 ELSE 0 END) AS search_count,
             SUM(CASE WHEN access_method = 'tree' THEN 1 ELSE 0 END) AS tree_count
-            FROM feedback GROUP BY resource_id ORDER BY average_rating ASC, count DESC''')]
-        by_access = {r['access_method']: r['count'] for r in conn.execute(
+            FROM feedback GROUP BY resource_id, resource_name ORDER BY average_rating ASC, count DESC''')
+        by_access = {r['access_method']: r['count'] for r in _query_rows(cursor,
             'SELECT access_method, COUNT(*) AS count FROM feedback GROUP BY access_method')}
-        unanswered = [dict(r) for r in conn.execute('''SELECT query, topic, COUNT(*) AS count,
-            ROUND(AVG(rating),2) AS average_rating, MAX(submitted_at) AS last_seen
+        unanswered = _query_rows(cursor, f'''SELECT {top_unanswered}MIN(query) AS query, topic, COUNT(*) AS count,
+            ROUND(AVG(CAST(rating AS FLOAT)),2) AS average_rating, MAX(submitted_at) AS last_seen
             FROM feedback WHERE resource_id = ? GROUP BY lower(query), topic
-            ORDER BY count DESC, last_seen DESC LIMIT 200''', (NO_MATCH_ID,))]
-        by_topic = [dict(r) for r in conn.execute('''SELECT
+            ORDER BY count DESC, last_seen DESC{limit_unanswered}''', (NO_MATCH_ID,))
+        by_topic = _query_rows(cursor, '''SELECT
             CASE WHEN topic = '' THEN '(not recorded)' ELSE topic END AS topic,
-            COUNT(*) AS count, ROUND(AVG(rating),2) AS average_rating,
+            COUNT(*) AS count, ROUND(AVG(CAST(rating AS FLOAT)),2) AS average_rating,
             SUM(CASE WHEN resource_id = ? THEN 1 ELSE 0 END) AS no_match_count,
             SUM(CASE WHEN rating <= 2 THEN 1 ELSE 0 END) AS low_count
-            FROM feedback GROUP BY 1 ORDER BY count DESC''', (NO_MATCH_ID,))]
+            FROM feedback GROUP BY CASE WHEN topic = '' THEN '(not recorded)' ELSE topic END
+            ORDER BY count DESC''', (NO_MATCH_ID,))
     return {'feedback': records, 'summary': summary, 'by_access': by_access,
             'unanswered': unanswered, 'by_topic': by_topic}
 
@@ -212,9 +248,9 @@ def admin_health():
         checks[filename] = {'exists': path.is_file(), 'bytes': path.stat().st_size if path.is_file() else None}
     try:
         with db_connection() as conn:
-            total = conn.execute('SELECT COUNT(*) FROM feedback').fetchone()[0]
+            total = conn.cursor().execute('SELECT COUNT(*) FROM feedback').fetchone()[0]
         checks['feedback_database'] = {'status': 'ok', 'detail': f'{total} records'}
-    except sqlite3.Error as error:
+    except DATABASE_ERRORS as error:
         checks['feedback_database'] = {'status': 'error', 'detail': str(error)}
     try:
         resources = catalog()

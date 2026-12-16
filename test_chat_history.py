@@ -239,3 +239,23 @@ def test_tree_feedback_and_admin_use_authenticated_profile(app_module, monkeypat
             assert client.get("/api/admin", auth=("admin", "test-password")).status_code == 200
     finally:
         app_module.load_information_tree_data.cache_clear()
+
+
+def test_feedback_uses_authenticated_user_and_rejects_changed_session(app_module, monkeypatch, tmp_path):
+    from backend.app import admin
+
+    monkeypatch.setattr(admin, "DB_PATH", tmp_path / "feedback.db")
+    monkeypatch.setattr(admin, "get_resource", lambda _: {"resource_name": "Test"})
+    with TestClient(app_module.app) as teacher, TestClient(app_module.app) as secretary:
+        login(teacher, "teacher")
+        login(secretary, "secretary")
+        payload = {"resource_id": "TEST-001", "rating": 5, "user_identifier": "demo-secretary"}
+        assert teacher.post("/api/feedback", json=payload).status_code == 201
+        assert secretary.post(
+            "/api/feedback", json=payload, headers={"X-Expected-User": "demo-teacher"}
+        ).status_code == 409
+        assert secretary.post("/api/feedback", json=payload).status_code == 201
+    with sqlite3.connect(tmp_path / "feedback.db") as db:
+        assert db.execute("SELECT user_identifier FROM feedback ORDER BY id").fetchall() == [
+            ("demo-teacher",), ("demo-secretary",),
+        ]

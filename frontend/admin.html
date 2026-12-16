@@ -479,6 +479,7 @@
                     <th>Topic</th>
                     <th>Search question</th>
                     <th>Comment</th>
+                    <th>Submitted by (user ID)</th>
                     </tr>
                 </thead>
                 <tbody id="reviews"></tbody>
@@ -575,9 +576,9 @@
                 <li><strong>Configure admin access:</strong> locally, copy <code>.env.example</code> to
                     <code>.env</code> and set <code>MPS_ADMIN_USERNAME</code> and <code>MPS_ADMIN_PASSWORD</code>. On
                     Azure, add the same names under App Service &gt; Configuration &gt; Application settings.</li>
-                <li><strong>Feedback storage:</strong> SQLite lives in <code>runtime/feedback.sqlite3</code> locally and
-                    <code>/home/data/feedback.sqlite3</code> on Azure App Service (override with
-                    <code>MPS_FEEDBACK_DB</code>). Back it up securely; it is ignored by Git.</li>
+                <li><strong>Feedback storage:</strong> Feedback uses Azure SQL when configured; otherwise it uses
+                    <code>runtime/feedback.sqlite3</code> locally (override with <code>MPS_FEEDBACK_DB</code>).
+                    New submissions include the authenticated user ID. Back up the configured database securely.</li>
                 <li>
                     <strong>Resource maintenance:</strong>
                     Review the information catalog in the <code>tree/</code>

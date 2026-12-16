@@ -434,7 +434,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       try {
         const response = await fetch('/api/feedback', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Expected-User': currentUserId },
           body: JSON.stringify({
             resource_id: resourceId,
             rating: Number(rating.value),

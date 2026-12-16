@@ -32,6 +32,18 @@ def test_login_requires_linked_active_user_and_valid_flow(app_module, tmp_path):
         assert client.get("/api/chat/history").status_code == 401
 
 
+def test_successful_login_redirects_home(app_module):
+    with TestClient(app_module.app) as client:
+        client.get("/api/auth/login", follow_redirects=False)
+        response = client.get(
+            "/api/auth/callback",
+            params={"state": "expected", "code": TEACHER},
+            follow_redirects=False,
+        )
+        assert response.status_code == 303
+        assert response.headers["location"] == "/"
+
+
 def test_wrong_tenant_is_rejected(app_module, monkeypatch):
     class WrongTenant:
         def initiate_auth_code_flow(self, **kwargs):
