@@ -1,7 +1,16 @@
 from contextlib import closing
+import re
+import sqlite3
 from uuid import UUID
 
 from .database import get_connection, get_db_mode
+
+try:
+    import pyodbc
+except ImportError:
+    INTEGRITY_ERRORS = (sqlite3.IntegrityError,)
+else:
+    INTEGRITY_ERRORS = (sqlite3.IntegrityError, pyodbc.IntegrityError)
 
 
 def canonical_object_id(value: str) -> str:
@@ -50,6 +59,14 @@ def _profile(row):
     }
 
 
+def _is_unique_violation(error):
+    if isinstance(error, sqlite3.IntegrityError):
+        return getattr(error, "sqlite_errorcode", None) in (
+            sqlite3.SQLITE_CONSTRAINT_UNIQUE, sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
+        )
+    return bool(error.args) and error.args[0] == "23000" and bool(re.search(r"\((2601|2627)\)", str(error)))
+
+
 def provision_app_service_user(identity):
     tenant, object_id = identity["tenant_id"], identity["object_id"]
     with get_connection() as connection, closing(connection):
@@ -83,16 +100,38 @@ def provision_app_service_user(identity):
             ).fetchone():
                 raise IdentityConflict("An existing profile needs administrator review before sign-in.")
             user_id = f"entra:{tenant}:{object_id}"
-            cursor.execute(
-                """INSERT INTO Users (UserIdentifier, DisplayName, Email, Role)
-                   VALUES (?, ?, ?, ?)""",
-                (user_id, identity["name"], email, "user"),
-            )
-            cursor.execute(
-                "INSERT INTO UserIdentities (TenantID, ObjectID, UserIdentifier) VALUES (?, ?, ?)",
-                (tenant, object_id, user_id),
-            )
-            user = {"user_id": user_id, "display_name": identity["name"], "email": email, "role": "user", "school": None}
+            try:
+                cursor.execute(
+                    """INSERT INTO Users (UserIdentifier, DisplayName, Email, Role)
+                       VALUES (?, ?, ?, ?)""",
+                    (user_id, identity["name"], email, "user"),
+                )
+            except INTEGRITY_ERRORS as error:
+                if not _is_unique_violation(error):
+                    raise
+                connection.rollback()
+                row = cursor.execute(
+                    f"""SELECT u.UserIdentifier, u.DisplayName, u.Email, u.Role, u.School, u.IsActive
+                        FROM UserIdentities i{lock} JOIN Users u ON u.UserIdentifier = i.UserIdentifier
+                        WHERE i.TenantID = ? AND i.ObjectID = ?""",
+                    (tenant, object_id),
+                ).fetchone()
+                if row:
+                    if not row[5]:
+                        raise IdentityConflict("This account is disabled. Contact an administrator.") from error
+                    user = _profile(row)
+                elif cursor.execute(
+                    f"SELECT UserIdentifier FROM Users{lock} WHERE UserIdentifier = ?", (user_id,)
+                ).fetchone():
+                    raise IdentityConflict("An existing profile needs administrator review before sign-in.") from error
+                else:
+                    raise
+            else:
+                cursor.execute(
+                    "INSERT INTO UserIdentities (TenantID, ObjectID, UserIdentifier) VALUES (?, ?, ?)",
+                    (tenant, object_id, user_id),
+                )
+                user = {"user_id": user_id, "display_name": identity["name"], "email": email, "role": "user", "school": None}
         cursor.execute(
             "UPDATE Users SET LastLoginDate = CURRENT_TIMESTAMP WHERE UserIdentifier = ?",
             (user["user_id"],),

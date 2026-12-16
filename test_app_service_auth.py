@@ -4,7 +4,9 @@ import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
+import pytest
 from fastapi.testclient import TestClient
 
 from test_chat_history import SECRETARY, TEACHER, TENANT, app_module
@@ -82,6 +84,98 @@ def test_concurrent_first_requests_create_one_account(app_module, monkeypatch, t
     assert len({user["user_id"] for user in users}) == 1
     with sqlite3.connect(tmp_path / "chat.db") as db:
         assert db.execute("SELECT COUNT(*) FROM UserIdentities").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("odbc_error", [False, True])
+@pytest.mark.parametrize("active", [False, True])
+def test_duplicate_user_recovers_only_the_matching_identity(app_module, monkeypatch, tmp_path, odbc_error, active):
+    from backend.app import users
+
+    monkeypatch.setattr(app_module.app.state, "auth_mode", "app_service")
+    object_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    user_id = f"entra:{TENANT}:{object_id}"
+    with sqlite3.connect(tmp_path / "chat.db") as db:
+        users.prepare_local_users(db)
+        db.execute(
+            "INSERT INTO Users (UserIdentifier, DisplayName, Role, IsActive) VALUES (?, ?, ?, ?)",
+            (user_id, "Existing", "administrator", int(active)),
+        )
+        db.execute(
+            "INSERT INTO UserIdentities (TenantID, ObjectID, UserIdentifier) VALUES (?, ?, ?)",
+            (TENANT, object_id, user_id),
+        )
+
+    identity_globals = app_module.provision_app_service_user.__globals__
+    original_get_connection = identity_globals["get_connection"]
+    missed_first_lookup = False
+
+    class Cursor:
+        def __init__(self, cursor):
+            self.cursor = cursor
+            self.miss = False
+
+        def execute(self, sql, params=()):
+            nonlocal missed_first_lookup
+            if odbc_error and "INSERT INTO Users" in sql:
+                pyodbc = pytest.importorskip("pyodbc")
+                raise pyodbc.IntegrityError("23000", "duplicate key (2627)")
+            self.cursor.execute(sql, params)
+            self.miss = "FROM UserIdentities i" in sql and not missed_first_lookup
+            if self.miss:
+                missed_first_lookup = True
+            return self
+
+        def fetchone(self):
+            return None if self.miss else self.cursor.fetchone()
+
+    class Connection:
+        def __init__(self, connection):
+            self.connection = connection
+
+        def cursor(self):
+            return Cursor(self.connection.cursor())
+
+        def __getattr__(self, name):
+            return getattr(self.connection, name)
+
+    @contextmanager
+    def stale_first_read():
+        with original_get_connection() as connection:
+            yield Connection(connection)
+
+    monkeypatch.setitem(identity_globals, "get_connection", stale_first_read)
+    with TestClient(app_module.app) as client:
+        response = client.get("/api/auth/me", headers=principal(object_id=object_id, email=None))
+        assert missed_first_lookup
+        assert response.status_code == (200 if active else 403)
+        if active:
+            assert response.json()["user"]["user_id"] == user_id
+            assert response.json()["user"]["role"] == "administrator"
+        else:
+            assert "disabled" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("other_link", [False, True])
+def test_orphaned_canonical_profile_requires_manual_review(app_module, monkeypatch, tmp_path, other_link):
+    from backend.app import users
+
+    monkeypatch.setattr(app_module.app.state, "auth_mode", "app_service")
+    object_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    user_id = f"entra:{TENANT}:{object_id}"
+    with sqlite3.connect(tmp_path / "chat.db") as db:
+        users.prepare_local_users(db)
+        db.execute("INSERT INTO Users (UserIdentifier, DisplayName) VALUES (?, ?)", (user_id, "Existing"))
+        if other_link:
+            db.execute(
+                "INSERT INTO UserIdentities (TenantID, ObjectID, UserIdentifier) VALUES (?, ?, ?)",
+                (TENANT, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", user_id),
+            )
+    with TestClient(app_module.app) as client:
+        response = client.get("/api/auth/me", headers=principal(object_id=object_id, email=None))
+        assert response.status_code == 403
+        assert "administrator" in response.json()["detail"]
+    with sqlite3.connect(tmp_path / "chat.db") as db:
+        assert db.execute("SELECT COUNT(*) FROM UserIdentities").fetchone()[0] == int(other_link)
 
 
 def test_cli_manual_link_preserves_history(app_module, monkeypatch):
